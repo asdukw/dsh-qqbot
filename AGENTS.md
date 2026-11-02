@@ -1,13 +1,19 @@
 # dsh-qqbot — AGENTS.md
 
 QQ 聊天机器人：DeepSeek Harness（DSH）+ NapCat / OneBot。生产环境是 Ubuntu + Docker Compose；
-仓库本身是可部署的 Python 服务，Python ≥ 3.12，用 uv 管理依赖。功能和配置细节在 [README.md](README.md)。
+仓库本身是可部署的 Python 服务，Python ≥ 3.12，用 uv 管理依赖。功能文档索引在 [docs/README.md](docs/README.md)。
 
 ## 目录
-- `bot/`：OneBot 适配、DSH client、角色卡、SQLite、prompt 回退
-- `cards/`：示例角色卡；`deploy/`：NapCat / Docker / systemd / 安装与诊断
-- `dsh/`：DSH 自定义 profile patch、插件、fake LLM 测试服务
-- `tests/`：单元测试；`docs/`：架构、运维、音色
+`bot/` 是导入根（不是顶层包）；成包的功能放顶层目录，单文件功能留根。
+
+- `core/`：跨功能基础件（`http.py` 安全下载、`text.py` 词频），不 import 任何功能包。
+- `video/`、`story/`、`panel/`、`cards/`、`memory/`、`voice/`、`interaction/`、`media/`：功能包，包内可用短名（如 `memory/store.py`）；依赖方向是 features → core，功能包不 import `panel`、`app`、`main`。
+- `panel/`：管理面板实现；`admin_ui.py` 只是转发 `panel.server` 的入口 shim。
+- `app.py`（`Bot` 生命周期）、`config.py`、`cli/`（参数与子命令）；`main.py` 只是入口 shim。
+- 未成包的单文件功能留在根：`commands.py`、`daily.py`、`feeds.py`、`tasks.py`、`schedule.py`、`proactive.py`、`approvals.py`、`admins.py`。
+- `tests/`：镜像 `bot/` 的包结构；`tests` 本身是包，必须用 `discover -s tests -t .`。
+- `scripts/`：本地可跑的运行时探针与导出脚本，不部署；`deploy/napcat/diagnostics/`：服务器排障脚本，路径按 `/opt/qqbot/bot` 写死。
+- `cards/`：示例角色卡；`dsh/`：DSH profile patch、插件与 fake LLM；`admin/`：React 面板源码；`docs/`：架构、运维、音色与功能文档。
 
 ## 开发与门禁
 ```bash

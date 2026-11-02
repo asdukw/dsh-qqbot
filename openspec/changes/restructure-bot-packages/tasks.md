@@ -50,11 +50,11 @@
 
 ## 7. 外围目录与文档
 
-- [ ] 7.1 把 README 中的视频、记忆、剧情、角色卡等长章节拆到 `docs/features/*.md`，新增 `docs/README.md` 索引，README 只留概览、快速开始和链接；验证方式：README 内所有相对链接可打开，`docs/` 文件列表覆盖原章节。
-- [ ] 7.2 在 `AGENTS.md` 写清 `bot/` 的包边界、`scripts/`（本地运行时探针）与 `deploy/napcat/diagnostics/`（服务器排障）的分工；验证方式：目录树与实际文件一致，无遗留的旧模块路径描述。
-- [ ] 7.3 更新 `docs/architecture.md` 中所有 `bot/*.py` 引用到新路径（如 `panel/`、`memory/archive.py`、`video/`）；验证方式：`grep -R "bot/main.py::"`、`bot/memory_archive.py` 等旧引用清零或已改为新路径。
+- [x] 7.1 把 README 中的视频、记忆、剧情、角色卡等长章节拆到 `docs/features/*.md`，新增 `docs/README.md` 索引，README 只留概览、快速开始和链接；验证方式：README 内所有相对链接可打开，`docs/` 文件列表覆盖原章节。
+- [x] 7.2 在 `AGENTS.md` 写清 `bot/` 的包边界、`scripts/`（本地运行时探针）与 `deploy/napcat/diagnostics/`（服务器排障）的分工；验证方式：目录树与实际文件一致，无遗留的旧模块路径描述。
+- [x] 7.3 更新 `docs/architecture.md` 中所有 `bot/*.py` 引用到新路径（如 `panel/`、`memory/archive.py`、`video/`）；验证方式：`grep -R "bot/main.py::"`、`bot/memory_archive.py` 等旧引用清零或已改为新路径。
 - [x] 7.4 把 `openspec/` 从 `.gitignore` 移除并确认本次 change artifacts 可被跟踪；验证方式：`git status --short openspec/` 显示新增文件而非被忽略。
-- [ ] 7.5 清理 `pyproject.toml`、`deploy/`、CI 中残留的旧模块路径与 `bot/*.py` 假设；验证方式：在空 `__pycache__` 状态下跑 `python -m compileall -q bot`、`ruff check .`、`pyright` 全绿。
+- [x] 7.5 清理 `pyproject.toml`、`deploy/`、CI 中残留的旧模块路径与 `bot/*.py` 假设；验证方式：在空 `__pycache__` 状态下跑 `python -m compileall -q bot`、`ruff check .`、`pyright` 全绿。
 
 ## 8. 集成验证
 
@@ -78,3 +78,4 @@
 - 2026-11-02 story/panel：`bot/story/`（models/runtime/store/generation）与 `bot/panel/`（server/insights/story/video/voice）成包，`admin_ui.py` 变为转发 `panel.server` 的 shim；7 个测试迁入 `tests/story/`、`tests/panel/`。边界测试发现 `daily -> panel` 反向依赖，将 `top_words` 下沉到 `bot/core/text.py`。全量 749 tests OK，ruff/pyright 0；两个入口 `--help` 退出码 0。
 - 2026-11-02 部署 5.4：`e735fd6`；首次 verify 因服务重启未监听返回 000，等待 8 秒后全部 `[PASS]`（readyz、bundle、两个 401），日志无 import 错误。
 - 2026-11-02 cards/memory/voice/interaction/media：五组成包并迁移 18 个测试；`memory/__init__.py` 显式 re-export，`memory.py`/`memory_archive.py` 改为 `memory/store.py`/`memory/archive.py`。批量改写时误伤了 `memory.db`、`cards.db`、`stickers.db` 等文件名字符串与测试仓库根路径，已逐项修正。全量 749 tests OK（基线 747 + 2 个边界测试），ruff/pyright 0，两个入口 `--help` 正常。
+- 2026-11-02 文档与外围：README 从 649 行收到 172 行，长章节拆到 `docs/features/` + `docs/configuration.md`/`docs/security.md`/`docs/development.md`，新增 `docs/README.md` 索引；相对链接全部可解析。`AGENTS.md` 写清包边界与 `scripts/` vs `deploy/napcat/diagnostics/`。`docs/architecture.md` 旧模块路径已更新并补仓库目录。CI/容器门禁统一为 `discover -s tests -t .`。`compileall -q bot`、ruff、pyright 全绿；全量 749 tests 通过（一次复跑复现已知的 admin_ui 连接抖动，重跑即过）。

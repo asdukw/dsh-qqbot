@@ -79,12 +79,12 @@ systemd 再叠加一层：`ProtectSystem=strict`、`ReadWritePaths=/var/lib/qqbo
 2. adapter 提取文本、判断是否需要回复：
    - 私聊：生成 `conversation_id = private:<user_id>`；
    - 群聊被叫到（被 @、消息里出现角色卡的名字、或引用了机器人最近发的消息）：生成 `conversation_id = group:<group_id>`，直接回复；
-   - 其余群消息：放进该群的内存缓冲（`bot/group_context.py`，默认最近 30 条；图片消息同时保留图片 URL），再交给 `[bot.proactive]` 判定是否主动接话（概率、冷却、小时/天配额、安静时段、关键词、接话窗口）。
+   - 其余群消息：放进该群的内存缓冲（`bot/interaction/group_context.py`，默认最近 30 条；图片消息同时保留图片 URL），再交给 `[bot.proactive]` 判定是否主动接话（概率、冷却、小时/天配额、安静时段、关键词、接话窗口）。
 3. `session_id = conversation_id.replace(":", "-")`。
 4. 读取当前 conversation 的人设快照，按 token/revision 轮换该会话 generation；每轮写入 `session_personas` 的专属 prompt，不再生成共享 `memory/lore.md` 或因切卡重启整个 DSH。
 5. 把身份写进 `profile.db` 的 `conversations` 表：`session_id → scope, user_id, group_id, sender_name`（`bot/conversations.py`）。
 6. 群聊时取出并清空该群缓冲，和被叫到的那句拼成一条用户消息：`[群聊里最近的消息] … [有人 @ 你] 昵称(QQ号): 内容`；每行都带发言者 QQ 号（群名片相同的人也能区分），消息头的发言者若还有不同的 QQ 昵称会额外注明。
-7. 图片：进入 DSH 历史的内容只有文字。图片下载后按 SHA-1 存到 `<dsh.workspace>/images/<sha1>.<ext>`（`bot/images.py`），用当前模型生成一次描述并缓存到 `memory.db` 的 `image_captions` 表；prompt 里只放 `[图片附件] 描述 + 相对路径`，模型需要细节时用 `read_image` 工具按路径读取原图（`tool-fs.readImage = true`）。同一张图重复出现只调用一次视觉模型。图片准备是并行的，每张最多 `[dsh] image_prepare_timeout`（默认 30s）；描述调用 `image_caption_timeout`（默认 15s）且不重试，超时就退化为文字 + 原图路径，不会让回复等上几分钟。`[dsh] image_mode = "inline"` 可回退到旧的图片块行为；thin client 路径仍然使用 `image_url`。
+7. 图片：进入 DSH 历史的内容只有文字。图片下载后按 SHA-1 存到 `<dsh.workspace>/images/<sha1>.<ext>`（`bot/media/images.py`），用当前模型生成一次描述并缓存到 `memory.db` 的 `image_captions` 表；prompt 里只放 `[图片附件] 描述 + 相对路径`，模型需要细节时用 `read_image` 工具按路径读取原图（`tool-fs.readImage = true`）。同一张图重复出现只调用一次视觉模型。图片准备是并行的，每张最多 `[dsh] image_prepare_timeout`（默认 30s）；描述调用 `image_caption_timeout`（默认 15s）且不重试，超时就退化为文字 + 原图路径，不会让回复等上几分钟。`[dsh] image_mode = "inline"` 可回退到旧的图片块行为；thin client 路径仍然使用 `image_url`。
 8. `asyncio.to_thread(dsh.run, session_id, prompt)`：
    - DSH 启动/复用 runtime；
    - 加载或创建 `session_id` 的 JSONL 历史；
@@ -191,33 +191,33 @@ DSH 的上下文只包含当前 generation；旧 session JSONL 在 `$DSH_HOME/se
   4. 回退客户端（`[dsh] enabled = false`）同样从激活行（JOIN 供应商）取 `base_url`、key、`max_tokens`、`reasoning_effort`。
 - 管理入口：Admin UI 的「模型」页（`POST /api/models/*`，登录 + JSON + 同源）按供应商 → 模型两级管理，API Key 在表单里直接填写并存入 `providers.api_key`；CLI 保留 `--list-models`、`--use-model p/m`、`--set-model p/m field=value ...`。修改后机器人在下一轮消息自动热切换。
 
-## 角色卡库（`bot/cards.py`）
+## 角色卡库（`bot/cards/`）
 
 - SQLite `/var/lib/qqbot/characters.db`，表 `cards`，主键 `id`；部分唯一索引保证全表最多一行 `is_active = 1`。
 - 入库时统一归一化为 V3 `payload`（JSON），并抽出 `name` / `nickname` / `description` / `personality` / `scenario` / `tags` / `creator` 用于展示和搜索；`fingerprint` 是 payload 的 SHA-256，用于去重。
 - 别名单独存在 `aliases` 列（JSON 数组，最多 8 个、每个 2–32 字），不写进 payload，所以不影响 `fingerprint` 去重；名字寻址按当前会话的角色读取 `name` / `nickname` / 别名；别名本身仍是卡库共享元数据。
 - 搜索用 `LIKE` 逐字段匹配（关键词之间 AND、字段之间 OR），不依赖 FTS5 分词器，中文子串可以直接搜；`%` / `_` 会被转义。
 - 安装来源：`url`（`/card install <url>`、`--install-card`）、`image`（管理员发来的 PNG）、`file`（服务器路径）、`bootstrap`（旧版单卡文件）。下载上限 12 MB，只接受 PNG 或 JSON。
-- `is_active` 只表示默认/回退卡。`bot/personas.py` 在同库保存 `persona_bindings`（会话、不可变 payload、epoch、memory cutoff）和 `persona_switches`（发送阶段、回执、错误）；`/card use` 不再修改全局默认。
+- `is_active` 只表示默认/回退卡。`bot/cards/personas.py` 在同库保存 `persona_bindings`（会话、不可变 payload、epoch、memory cutoff）和 `persona_switches`（发送阶段、回执、错误）；`/card use` 不再修改全局默认。
 - `profile.db.session_personas` 由 Python 在每次 DSH 调用前准备；`dsh/persona.mjs` 为 agent 注册动态、禁止二次插值的专属 prompt。世界书由该卡 `lorebook.select()` 注入，不落共享文件，局部切换不重启 runtime。
-- `bot/persona_runtime.py` 持有每会话 guard 执行预告→绑定/轮换→opening，普通/主动回复、定时与日报 compose+send 共用 guard。切换队列由在线 OneBot 连接处理；发送超时为 unknown，不盲目重播。
+- `bot/cards/persona_runtime.py` 持有每会话 guard 执行预告→绑定/轮换→opening，普通/主动回复、定时与日报 compose+send 共用 guard。切换队列由在线 OneBot 连接处理；发送超时为 unknown，不盲目重播。
 - 切换轮换 session generation，并使用消息 ID cutoff 隔离 fallback history 和自动 FTS/LIKE recall；旧档案保留，显式查询旧 session 时提示此前人设阶段。
 - `bootstrap` 兼容：库为空时导入 `[cards] bootstrap`；未引用的默认 bootstrap 卡按 mtime 重新导入；绑定/任务引用的版本不可原地改写或去重删除。
 - 命令行：`--list-cards`、`--search-cards <query>`、`--install-card <url|path>`、`--use-card <id|name> --conversation group:<id>`、`--switch-status <id>`、`--resume-switch <id>`、`--show-card`、`--add-card-alias <name>`、`--remove-card-alias <name>`。
 
 ### 管理员语义角色工具
 
-`dsh/card-tools.mjs` 注册 `card_library`、`card_online_search`、`card_install`，复用官方 `ctx.web.search` 与现有 keyless provider。模型只提供查询或候选 ID；插件将真实搜索 sources 直接交给 `bot/card_service.py` 的内部登记接口。Python 抓取静态页面真实下载 href/直接卡 JSON，不运行页面脚本、不猜站点 API；候选绑定 `(actor, conversation, batch, number, TTL)`，后续编号必须对应最新有效批次。
+`dsh/card-tools.mjs` 注册 `card_library`、`card_online_search`、`card_install`，复用官方 `ctx.web.search` 与现有 keyless provider。模型只提供查询或候选 ID；插件将真实搜索 sources 直接交给 `bot/cards/card_service.py` 的内部登记接口。Python 抓取静态页面真实下载 href/直接卡 JSON，不运行页面脚本、不猜站点 API；候选绑定 `(actor, conversation, batch, number, TTL)`，后续编号必须对应最新有效批次。
 
 CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发/时间的桥接。真实管理员 chat 回合在 `_reply_dsh` 开始 DSH 调用时创建 lease，绑定原事件、session、persona token 和随机 nonce。固定 SDK 无逐轮 env/metadata，因此 `DSHClient.run_authorized` 在线程锁内关闭旧 runtime、以显式 SDK env 创建当轮独立 runtime，结束即关闭；普通 runtime 的 card env 为空，工具不注册。session ID/历史不变。取消先撤销 lease，再等旧线程关闭，防止迟到工具借用下一轮权限。代价是管理员聊天轮的额外启动开销。
 
-`card_fetch.fetch_public_card_content` 是独立的自主下载边界：公网 HTTPS/443、禁代理、固定已校验 IP、原始 Host/TLS SNI、逐跳验证、总超时、12 MiB 上限、拒绝 HTTP 压缩。`CharacterCard.from_bytes(strict=True)` 在归一化前验证原始卡结构、JSON 深度和 PNG 完整性，元数据解压有界；旧的显式管理员文件/附件导入保留兼容性。安装复用 `CardRegistry` 的归一化与指纹去重，不默认 use。
+`cards/fetch.py 的 fetch_public_card_content` 是独立的自主下载边界：公网 HTTPS/443、禁代理、固定已校验 IP、原始 Host/TLS SNI、逐跳验证、总超时、12 MiB 上限、拒绝 HTTP 压缩。`CharacterCard.from_bytes(strict=True)` 在归一化前验证原始卡结构、JSON 深度和 PNG 完整性，元数据解压有界；旧的显式管理员文件/附件导入保留兼容性。安装复用 `CardRegistry` 的归一化与指纹去重，不默认 use。
 
 `card_library use` 只记录 `DeferredCardSwitch`，不在模型调用内 `switch_card` 或 `enqueue`：前者重入会话锁，后者会让当前 `_persona` 因 pending 拒绝发送。当前轮严格确认文本分片回执，返回 deferred，`handle` 退出 guard 后重新取会话锁同步复核 token/权限再入队，由 persona worker 完成预告/绑定/开场白。失败、取消或未知回执不入队，安装已经落库则仍保留。
 
-验证入口：`tests/test_card_service.py`、`tests/test_card_fetch.py`、`tests/test_personas.py` 和 `scripts/check_card_tools_runtime.py`。SDK smoke 使用真实工具注册/搜索 seam/HTTP bridge/临时库，不依赖外网；公网来源可用性需另外只读检查，不能由 fixture 代替。
+验证入口：`tests/cards/test_card_service.py`、`tests/cards/test_card_fetch.py`、`tests/cards/test_personas.py` 和 `scripts/check_card_tools_runtime.py`。SDK smoke 使用真实工具注册/搜索 seam/HTTP bridge/临时库，不依赖外网；公网来源可用性需另外只读检查，不能由 fixture 代替。
 
-## 表情包库（`bot/stickers.py`）
+## 表情包库（`bot/media/stickers.py`）
 
 - SQLite `/var/lib/qqbot/stickers.db` + 文件目录 `/var/lib/qqbot/stickers/`；一行一张图，`sha1` 唯一，按内容去重。入库时再计算 64-bit dHash（首帧、灰度、透明区域铺白），与已有 hash 的 Hamming 距离 ≤ `[stickers] phash_distance`（默认 4）视为同一张并复用已有记录；首次入库会回填旧记录的 phash。
 - 入站判定：OneBot `image` 段带 `summary="[动画表情]"` 或 `sub_type=1` 时视为表情包；解析器同时把它标成 `[表情包]` 写进文本，`MessageEvent.stickers` 单独带出 URL。
@@ -237,8 +237,8 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 
 ## 语音、梗图与记忆检索
 
-- 语音：`bot/voice.py` 调 edge-tts 生成 mp3，`record` 段以 base64 发送（NapCat 实测接受 mp3）；模型用 `[语音]` 标记，超长或合成失败退回文字，每会话 30 秒冷却。
-- 梗图：`bot/meme.py` 用 Pillow 把 `[梗图: 文字]` 画到一张收藏表情（或渐变底卡）上，再走图片消息发送；每会话 30 秒冷却。
+- 语音：`bot/voice/voice.py` 调 edge-tts 生成 mp3，`record` 段以 base64 发送（NapCat 实测接受 mp3）；模型用 `[语音]` 标记，超长或合成失败退回文字，每会话 30 秒冷却。
+- 梗图：`bot/media/meme.py` 用 Pillow 把 `[梗图: 文字]` 画到一张收藏表情（或渐变底卡）上，再走图片消息发送；每会话 30 秒冷却。
 - 记忆：`memory.db` 增加 external-content FTS5（trigram，中文子串可用）和增删触发器；回复前用当前文本的 3-gram 检索同会话历史，取前 3 条注入 `[相关历史]`，短词回退 LIKE。
 
 ## 定时任务（`bot/tasks.py`）
@@ -262,7 +262,7 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 
 - 定时器每 `[daily] check_seconds`（默认 60s）调用 `report_day()`：以 `hour:minute`（默认 00:00）为边界，返回“上一个完整自然日”；超过 `max_late_hours` 不再补发。因此 00:00 的含义是“在一天结束时总结昨天”。
 - 会话与消息来自 `memory.db.chat_events`（只读连接），bot 自己的回复数来自同库的 `messages`；不在线时的日报不会丢：`daily.db` 的 `daily_reports` 按 `(conversation_id, day)` 记录 `sent` / `skipped` / `failed` 和尝试次数，重启后在迟到窗口内继续。
-- 先算确定性统计：消息数/人数、排行、首末条、热词（复用 `admin_insights.top_words`）、复读连刷、按会话+日期固定种子的金句与宜忌。少于 `min_messages` 的会话记为 `skipped`。
+- 先算确定性统计：消息数/人数、排行、首末条、热词（复用 `core/text.py 的 top_words`）、复读连刷、按会话+日期固定种子的金句与宜忌。少于 `min_messages` 的会话记为 `skipped`。
 - 锐评只调用一次 thin client（`purpose=daily_summary`，计入 `usage.db`），system prompt 用当前角色卡；聊天节选明确标注“只作素材”。生成失败、为空或超时都回落到固定文案，统计块照常发送。
 - 发送走 `Bot._send_daily` → `_send_to_chat`，按 `max_reply_chars` 拆条；不写 DSH session，也不写 `messages` 历史。管理员的 `/daily [YYYY-MM-DD]` 直接调用 `DailyReporter.send_now()`，忽略 `min_messages`，用于预览或补发。
 
@@ -292,7 +292,7 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 
 ## 长期记忆提取的校验
 
-`memory_archive.py` 的提取器要求模型对每条事实同时给出 `value`（可改写）和 `evidence`（必须逐字复制聊天记录里的一句）。落库前 `_traceable()` 只校验 evidence：
+`memory/archive.py` 的提取器要求模型对每条事实同时给出 `value`（可改写）和 `evidence`（必须逐字复制聊天记录里的一句）。落库前 `_traceable()` 只校验 evidence：
 
 - evidence 必须能在本次 transcript 里逐字找到（允许被截断，用前 12 字探针兜底）；
 - 用户事实的 evidence 还必须出现在以 `QQ<user_id> ` 开头的那一行，防止把别人的话记到某人名下；
@@ -310,7 +310,7 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 
 ## Admin UI 结构
 
-- `bot/admin_ui.py` 只做 JSON API + 静态文件；React 端用 hash 路由（`#/tasks` 等）分组，服务端不需要额外的路由配置。
+- `bot/panel/server.py` 只做 JSON API + 静态文件（入口 `bot/admin_ui.py` 仅转发）；React 端用 hash 路由（`#/tasks` 等）分组，服务端不需要额外的路由配置。
 - 资源接口各自读一个 SQLite：`/api/models`、`/api/cards`、`/api/tasks`、`/api/feeds`、`/api/stickers`；`/api/stickers` 返回每张表情的元数据和 `has_image`（文件是否仍在库目录内），`/api/stickers/<id>/image` 流式返回原图，`?thumb=1` 用 Pillow 生成 320px 的 JPEG 缩略图并做进程内 LRU 缓存；两个接口都会校验文件路径位于 `[stickers] directory` 之下，越界或缺失一律 404；`POST /api/stickers/delete` 删除一张表情，`block_similar` 为真时同时删除相似行并把 dHash 写入屏蔽表；`/api/cards` 只返回列表摘要，`/api/cards/<id>` 额外解析出库里存的 V3 payload，供角色卡详情页按 V3 字段分栏展示（内嵌的 `data:` 资产只保留前缀）；仪表盘的会话计数仍由 `conversations_data` 合并 `memory.db` 的 `chat_events` / `session_state`、`profile.db` 的 `conversations` 与 `usage.db` 的按会话汇总，但不再暴露独立的会话接口和页面。
 - `POST /api/models/provider-models` 用已保存的供应商 `base_url` 和 API key 拉取 OpenAI-compatible `/models`，供模型表单的「获取模型」按钮生成模型 ID 下拉列表；接口只返回 id / owned_by，不返回也不记录密钥。
 - `/api/models` 通过 `ModelRegistry` 打开 `models.db`（会执行与机器人相同的迁移），返回 `providers`、`models`、`presets` 以及每个供应商的 `api_key_set` / `api_key_source`（`stored` / `env` / `missing`；不返回密钥本身）。模型页的写入走 `POST /api/models/providers`、`/api/models/providers/delete`、`/api/models/items`、`/api/models/items/delete`、`/api/models/active`；这些接口要求登录 cookie、`Content-Type: application/json` 和同源 `Origin`，并复用 `ModelRegistry` 的校验（不能禁用/删除激活模型、不能删除仍有模型的供应商等）。
@@ -363,11 +363,11 @@ auto: true
 
 ## Galgame 运行时
 
-`story_models.py` 定义有界、无环的章节图、条件选项、效果与延迟事件；Pydantic 拒绝未知字段，规则验证引用、可达性、保底选项和关系前置。世界包含人物摘要与分阶段语气；不是完整剧情树，也不执行卡片脚本。
+`story/models.py` 定义有界、无环的章节图、条件选项、效果与延迟事件；Pydantic 拒绝未知字段，规则验证引用、可达性、保底选项和关系前置。世界包含人物摘要与分阶段语气；不是完整剧情树，也不执行卡片脚本。
 
-`story_generation.py` 只用无工具 compatible client，输入当前角色/世界、本人关系与已确认事件，无群 DSH history 或共享文件记忆。`LLMClient.complete()` opt-in 返回 finish_reason/usage；默认 chat payload 不变。JSON 模式可配置，本地 schema/语义校验始终开启，最多一次修复，总超时/并发/长度有界。
+`story/generation.py` 只用无工具 compatible client，输入当前角色/世界、本人关系与已确认事件，无群 DSH history 或共享文件记忆。`LLMClient.complete()` opt-in 返回 finish_reason/usage；默认 chat payload 不变。JSON 模式可配置，本地 schema/语义校验始终开启，最多一次修复，总超时/并发/长度有界。
 
-`story_store.py` 在 profile.db 保存 schema 版本、world/run/relation/menu/action/event/outbox、权限、设置、审计及30天无正文生成诊断。关系身份为 conversation+character+user，周目独立 run_id；character_id 是本地稳定角色身份，卡片 fingerprint 与 persona epoch 不是存档键。
+`story/store.py` 在 profile.db 保存 schema 版本、world/run/relation/menu/action/event/outbox、权限、设置、审计及30天无正文生成诊断。关系身份为 conversation+character+user，周目独立 run_id；character_id 是本地稳定角色身份，卡片 fingerprint 与 persona epoch 不是存档键。
 
 选项先验证本人/作用域/菜单版本/token/过期与去重，冻结效果在候选状态执行，生成下一幕且通过验证后，一次 BEGIN IMMEDIATE 事务消费菜单、写实际关系/状态、事件及 outbox。生成期间不占群会话锁或 SQL 事务，提交与发送短暂获取 conversation guard 并再次校验版本。网络 unknown 冻结、不自动重播；效果最多应用一次，不声称消息 exactly-once。
 
@@ -385,9 +385,9 @@ auto: true
 
 ## 统一视频解析
 
-`dsh/video-tools.mjs` 的 `video_resolve(source, part?)` 使用 Node 原生 HTTP 直连 loopback bridge，不使用环境代理或重定向。`VideoService` 在 `bot/main.py::_reply_dsh()` 为真实用户当前消息发放 session/actor/conversation 绑定的限时 lease；管理员轮次合并独立的 card/video 环境，普通用户不获得 card authority。定时、主动、合成事件不发 lease；`DSHClient` 清空未授权运行时的 video 环境。授权 runtime 在轮次前后关闭，session 数据保留；这以启动延迟换取简单、明确的权限边界。
+`dsh/video-tools.mjs` 的 `video_resolve(source, part?)` 使用 Node 原生 HTTP 直连 loopback bridge，不使用环境代理或重定向。`VideoService` 在 `bot/app.py::_reply_dsh()` 为真实用户当前消息发放 session/actor/conversation 绑定的限时 lease；管理员轮次合并独立的 card/video 环境，普通用户不获得 card authority。定时、主动、合成事件不发 lease；`DSHClient` 清空未授权运行时的 video 环境。授权 runtime 在轮次前后关闭，session 数据保留；这以启动延迟换取简单、明确的权限边界。
 
-`video_platforms.py` 规范化单视频标识/短链/分 P，`video_resolver.py` 定义版本化输出；`video_backend.py` 管理并发、限时、输出上限和元数据 LRU；`video_worker.py` 隔离固定版提取器，按平台显式选择 extractor，不自动委派 Generic、合集或内置媒体下载器。B站在固定提取器初始JSON hook里校验BV/AV、分P及CID；不再强制调用view API，pages来自已验证页面，匹配CID且非预览的内嵌DASH可复用。`video_http.py` 是所有后端元数据请求唯一的传输边界：B站由 `video_curl.py` 适配固定版 curl-cffi / Chrome 151 兼容传输，其他平台保留 httpx。libcurl 使用原主机名与 RESOLVE pin 公网IP、开启证书校验，关闭代理和自动跳转；同步回调限制原始正文2MiB、响应头64KiB，无无界流队列。Cookie与有界解压仍复用共享路径，412保留错误分类与冷却，不保证消除出口风控。固定 `RequestDirector` 不允许其他 handler 兜底，逐跳检查平台域名和公共 DNS，实际连接 pin IP、Host/SNI 保持源站；原始/解压响应大小、累计流量和请求数有界。该集成边界不是防任意恶意 Python 代码的 OS 沙箱。
+`video/video_platforms.py` 规范化单视频标识/短链/分 P，`video/video_resolver.py` 定义版本化输出；`video/video_backend.py` 管理并发、限时、输出上限和元数据 LRU；`video/video_worker.py` 隔离固定版提取器，按平台显式选择 extractor，不自动委派 Generic、合集或内置媒体下载器。B站在固定提取器初始JSON hook里校验BV/AV、分P及CID；不再强制调用view API，pages来自已验证页面，匹配CID且非预览的内嵌DASH可复用。`video/video_http.py` 是所有后端元数据请求唯一的传输边界：B站由 `video/video_curl.py` 适配固定版 curl-cffi / Chrome 151 兼容传输，其他平台保留 httpx。libcurl 使用原主机名与 RESOLVE pin 公网IP、开启证书校验，关闭代理和自动跳转；同步回调限制原始正文2MiB、响应头64KiB，无无界流队列。Cookie与有界解压仍复用共享路径，412保留错误分类与冷却，不保证消除出口风控。固定 `RequestDirector` 不允许其他 handler 兜底，逐跳检查平台域名和公共 DNS，实际连接 pin IP、Host/SNI 保持源站；原始/解压响应大小、累计流量和请求数有界。该集成边界不是防任意恶意 Python 代码的 OS 沙箱。
 
 缓存只含投影后的元数据/资源描述，键含平台、来源/规范ID、显式分P及凭据generation（legacy为路径/mtime/size）。短链成功结果同时缓存规范目标；平台block/限流仅在独立冷却表保存60秒安全错误，普通错误不缓存。相同key用独立owner task共享只读结果，最多8个active key/32等待者，各等待者独立shield/deadline；最后等待者离开才取消owner，shutdown取消回收全部活动worker。出队后检查平台+generation冷却，materialize也使用同一gate但不共享文件/QQ任务。更新凭据后不把旧结果发布入新缓存。
 
@@ -397,17 +397,29 @@ worker 以最小环境启动，不继承 bot 模型密钥、代理或 bridge sec
 
 ### 受限视频发送
 
-`video_send` 通过同一 bridge 的 `operation=send` 调用 `video_sending.py`。`VideoLease` 附来源 message_id、原会话、服务器从当前未引用文本判定的单一来源及 DSH deadline；普通只读 lease 不自动变成发送授权。请求解析/下载/发视频时使用 send，讨论/总结仍 resolve。此保守规则不声称能完整识别任意自然语言；含糊或没有本轮链接时需重新确认附链接。
+`video_send` 通过同一 bridge 的 `operation=send` 调用 `video/video_sending.py`。`VideoLease` 附来源 message_id、原会话、服务器从当前未引用文本判定的单一来源及 DSH deadline；普通只读 lease 不自动变成发送授权。请求解析/下载/发视频时使用 send，讨论/总结仍 resolve。此保守规则不声称能完整识别任意自然语言；含糊或没有本轮链接时需重新确认附链接。
 
-`video_media.py` 在 worker 内用独立 CDN allowlist 与流式 pinned-IP transport 下载一或两条轨道；不使用 yt-dlp downloader、不向 CDN 发平台 Cookie。`video_delivery.py` 创建私有 staging job、磁盘预留、校验固定 artifact manifest；选流和成品共同要求短边≤720、长边≤1280，未知大小用含余量的码率估算，无法估算则拒绝；实际字节仍受硬限制。主进程直接管理 ffmpeg/ffprobe，强制本地 MOV/MP4 demuxer、file-only protocol、显式映射、stream-copy、faststart，限制输出体积并核验时长/编码。验证完成后原子发布到只读映射给 NapCat 的 outbox，模型从不拿到本地路径、Header 或签名 URL。
+`video/video_media.py` 在 worker 内用独立 CDN allowlist 与流式 pinned-IP transport 下载一或两条轨道；不使用 yt-dlp downloader、不向 CDN 发平台 Cookie。`video/video_delivery.py` 创建私有 staging job、磁盘预留、校验固定 artifact manifest；选流和成品共同要求短边≤720、长边≤1280，未知大小用含余量的码率估算，无法估算则拒绝；实际字节仍受硬限制。主进程直接管理 ffmpeg/ffprobe，强制本地 MOV/MP4 demuxer、file-only protocol、显式映射、stream-copy、faststart，限制输出体积并核验时长/编码。验证完成后原子发布到只读映射给 NapCat 的 outbox，模型从不拿到本地路径、Header 或签名 URL。
 
 发送前 `VideoService.authorize()` 再验单轮权限，`Bot._send_video_receipt()` 仅向 lease 原会话调用 OneBot video helper，不重取会话锁、不吞错误，群回执同步 own-message/proactive 记录。发送阶段使用剩余总 deadline，bridge/JS 发送上限 110 秒，只读 JS 65 秒；并非用更长 lease 延长 DSH 期限。
 
-`video_store.py` 以 conversation/message 为唯一键，canonical platform/ID/part 为身份，preparing 抢占只为避免重复获取；紧邻实际 QQ 动作写 sending，正数回执写 sent，明确平台拒绝写 rejected，发送中取消/断连/超时/缺回执或重启遗留 sending 写 unknown。获取失败与重启遗留 preparing 为 acquisition_failed。重复工具调用只返回原状态，unknown 不自动重试，不承诺 exactly-once。文件 TTL 从发送尝试结束更新，含 unknown 成品保留 10 分钟；单 materialize、256 MiB 预留峰值和保留文件预算使失败关闭而非提前删除上传文件。
+`video/video_store.py` 以 conversation/message 为唯一键，canonical platform/ID/part 为身份，preparing 抢占只为避免重复获取；紧邻实际 QQ 动作写 sending，正数回执写 sent，明确平台拒绝写 rejected，发送中取消/断连/超时/缺回执或重启遗留 sending 写 unknown。获取失败与重启遗留 preparing 为 acquisition_failed。重复工具调用只返回原状态，unknown 不自动重试，不承诺 exactly-once。文件 TTL 从发送尝试结束更新，含 unknown 成品保留 10 分钟；单 materialize、256 MiB 预留峰值和保留文件预算使失败关闭而非提前删除上传文件。
 
 
 ### 视频凭据管理
 
-`video_credentials.py` 提供固定平台状态文件的严格解析、0700目录/0600文件、原子替换与cleared tombstone；managed状态与Cookie在同一JSON中一次提交，generation隔离缓存和冷却。`VideoSettings.credentials()` 每次调用选择managed > cleared匿名 > legacy路径，worker通过stdin接收路径和期望generation，内存加载后域约束，不透传给模型。保存或清除后无需重启；并发版本变化失败关闭，不混用新旧Cookie。
+`video/video_credentials.py` 提供固定平台状态文件的严格解析、0700目录/0600文件、原子替换与cleared tombstone；managed状态与Cookie在同一JSON中一次提交，generation隔离缓存和冷却。`VideoSettings.credentials()` 每次调用选择managed > cleared匿名 > legacy路径，worker通过stdin接收路径和期望generation，内存加载后域约束，不透传给模型。保存或清除后无需重启；并发版本变化失败关闭，不混用新旧Cookie。
 
-`admin_video.py` 与 `admin_ui.py` 提供登录保护的GET安全状态/POST保存删除。写入只允许loopback peer、Host及完整同源Origin，严格UTF-8/JSON/重复头/请求体限额，不接受任意路径或代理自报TLS。React `VideoCredentialsPage` 用既有API与组件，状态刷新不覆盖草稿，保存/清除后清空输入，不把Cookie存浏览器存储。前端状态不能授权，服务端重复校验；既有admin监听配置不因此变更。
+`panel/video.py` 与 `panel/server.py` 提供登录保护的GET安全状态/POST保存删除。写入只允许loopback peer、Host及完整同源Origin，严格UTF-8/JSON/重复头/请求体限额，不接受任意路径或代理自报TLS。React `VideoCredentialsPage` 用既有API与组件，状态刷新不覆盖草稿，保存/清除后清空输入，不把Cookie存浏览器存储。前端状态不能授权，服务端重复校验；既有admin监听配置不因此变更。
+
+## 仓库目录
+
+```text
+bot/        导入根：core/、功能包、app/config/cli 与入口 shim
+cards/      示例角色卡（安装脚本复制到 /opt/qqbot/cards）
+deploy/     NapCat/Docker、systemd、安装脚本、诊断工具
+dsh/        DSH profile patch、插件与 fake LLM
+docs/       架构、运维、音色与功能文档（索引见 docs/README.md）
+admin/      React 管理面板源码（构建产物 admin/dist 随仓库提交）
+tests/      镜像 bot/ 包结构的单元测试；tests 本身是包
+```
