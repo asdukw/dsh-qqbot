@@ -9,8 +9,9 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 from core.http import HttpError, public_ip, public_url
-from video_platforms import VideoError
-from video_resolver import number
+
+from video.video_platforms import VideoError
+from video.video_resolver import number
 
 MAX_BYTES = 64 * 1024 * 1024
 # Separate from metadata hosts. Unknown CDN families fail closed.

@@ -12,12 +12,12 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 from urllib.request import Request
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from video_backend import VideoBackend  # noqa: E402
-from video_credentials import CredentialError, effective, load_jar, save, status  # noqa: E402
-from video_platforms import VideoError  # noqa: E402
-from video_resolver import VideoSettings  # noqa: E402
+from video.video_backend import VideoBackend  # noqa: E402
+from video.video_credentials import CredentialError, effective, load_jar, save, status  # noqa: E402
+from video.video_platforms import VideoError  # noqa: E402
+from video.video_resolver import VideoSettings  # noqa: E402
 
 BV = 'BV1xx411c7mD'
 SECRET = 'credential-test-value=='

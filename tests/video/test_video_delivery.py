@@ -15,17 +15,17 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
 from onebot import OneBotError, OneBotRejected, OneBotWSClient  # noqa: E402
-from video_backend import VideoBackend  # noqa: E402
-from video_delivery import VideoArtifact, VideoMaterializer  # noqa: E402
-from video_media import download_tracks, media_url, select_formats  # noqa: E402
-from video_platforms import VideoError  # noqa: E402
-from video_resolver import VideoSettings  # noqa: E402
-from video_sending import send_request  # noqa: E402
-from video_service import VideoService  # noqa: E402
-from video_store import VideoStore  # noqa: E402
+from video.video_backend import VideoBackend  # noqa: E402
+from video.video_delivery import VideoArtifact, VideoMaterializer  # noqa: E402
+from video.video_media import download_tracks, media_url, select_formats  # noqa: E402
+from video.video_platforms import VideoError  # noqa: E402
+from video.video_resolver import VideoSettings  # noqa: E402
+from video.video_sending import send_request  # noqa: E402
+from video.video_service import VideoService  # noqa: E402
+from video.video_store import VideoStore  # noqa: E402
 
 BV = 'BV1xx411c7mD'
 URL = f'https://www.bilibili.com/video/{BV}?p=1'
@@ -354,7 +354,7 @@ class AssemblyTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(artifact.path.is_file())
                 self.assertNotIn('artifacts', artifact.metadata)
                 # Retained files count against reservations and cannot be evicted early.
-                with patch('video_delivery.DISK_LIMIT', 1), self.assertRaises(VideoError) as error:
+                with patch('video.video_delivery.DISK_LIMIT', 1), self.assertRaises(VideoError) as error:
                     await materializer.materialize(URL, 1, META, time.monotonic() + 15)
                 self.assertEqual(error.exception.code, 'STORAGE_LIMIT')
                 self.assertEqual(materializer._reserved, 0)

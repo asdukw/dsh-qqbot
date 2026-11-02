@@ -22,7 +22,7 @@ fi
 install -d -o root -g qqbot -m 750 /etc/qqbot
 
 cp -a "$SRC/bot/." /opt/qqbot/bot/
-rm -rf /opt/qqbot/bot/__pycache__
+find /opt/qqbot/bot -type d -name __pycache__ -prune -exec rm -rf {} +
 install -d -o root -g qqbot -m 750 /opt/qqbot/cards
 cp -a "$SRC/cards/." /opt/qqbot/cards/
 chown -R root:qqbot /opt/qqbot/cards

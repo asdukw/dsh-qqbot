@@ -15,7 +15,8 @@ from urllib.request import Request as CookieRequest
 
 import httpx
 from core.http import HttpError, public_ip
-from video_platforms import VideoError, checked_url, parse_source, platform_http_error
+
+from video.video_platforms import VideoError, checked_url, parse_source, platform_http_error
 
 MAX_RESPONSE = 2 * 1024 * 1024
 MAX_TOTAL = 8 * 1024 * 1024
@@ -79,7 +80,7 @@ class SafeHTTP:
                 if self.browser:
                     # Let the maintained browser profile supply its matching User-Agent.
                     safe_headers = {k: v for k, v in safe_headers.items() if k.lower() != "user-agent"}
-                    from video_curl import response as curl_response
+                    from video.video_curl import response as curl_response
                     context = curl_response(url, addresses[0], safe_headers, remaining, MAX_RESPONSE)
                 else:
                     context = client.stream(

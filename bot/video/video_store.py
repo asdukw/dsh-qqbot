@@ -6,7 +6,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from video_platforms import VideoError
+from video.video_platforms import VideoError
 
 
 class VideoStore:

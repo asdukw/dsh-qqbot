@@ -501,7 +501,7 @@ uv venv
 uv pip install -r bot/requirements.txt -r requirements-dev.txt
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -t . -v
 ruff check .
 pyright
 ```
@@ -564,7 +564,7 @@ Cookie 可通过管理面板的“系统 → 视频凭据”保存，或沿用�
 
 ```bash
 python scripts/check_video_tools_runtime.py
-python -m unittest discover -s tests -p 'test_video*.py' -v
+python -m unittest discover -s tests -t . -p 'test_video*.py' -v
 ```
 
 冒烟脚本只调用本机假模型和假解析结果；单元测试通过真实固定版提取器处理固定 HTTP 响应，不代表线上平台一定成功。实际平台验证应另行报告，无 Cookie 时如实保留错误，不为测试收集凭据。

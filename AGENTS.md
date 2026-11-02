@@ -13,7 +13,7 @@ QQ 聊天机器人：DeepSeek Harness（DSH）+ NapCat / OneBot。生产环境�
 ```bash
 uv venv
 uv pip install -r bot/requirements.txt -r requirements-dev.txt
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -t . -v
 ruff check .
 pyright
 ```

@@ -16,18 +16,18 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
 from main import load_config  # noqa: E402
-from video_backend import VideoBackend, bounded_read, stop_process  # noqa: E402
-from video_http import SafeHTTP  # noqa: E402
-from video_platforms import VideoError, checked_url, parse_source  # noqa: E402
-from video_resolver import VideoSettings, project  # noqa: E402
-from video_service import VideoService  # noqa: E402
+from video.video_backend import VideoBackend, bounded_read, stop_process  # noqa: E402
+from video.video_http import SafeHTTP  # noqa: E402
+from video.video_platforms import VideoError, checked_url, parse_source  # noqa: E402
+from video.video_resolver import VideoSettings, project  # noqa: E402
+from video.video_service import VideoService  # noqa: E402
 
 BV = 'BV1xx411c7mD'
 URL = f'https://www.bilibili.com/video/{BV}'
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class VideoPlatformTests(unittest.TestCase):
@@ -119,7 +119,7 @@ class VideoHTTPTests(unittest.TestCase):
             return real_client(transport=httpx.MockTransport(streaming), **settings)
 
         dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, 443)) for ip in addresses]
-        with patch('video_http.httpx.Client', side_effect=client), patch('socket.getaddrinfo', return_value=dns):
+        with patch('video.video_http.httpx.Client', side_effect=client), patch('socket.getaddrinfo', return_value=dns):
             result = (transport or SafeHTTP('bilibili')).fetch(url, **kwargs)
         self.assertFalse(options[0]['trust_env'])
         self.assertFalse(options[0]['follow_redirects'])
@@ -207,9 +207,9 @@ class VideoHTTPTests(unittest.TestCase):
                          httpx.Response(200, headers={'content-encoding': 'deflate'},
                                         stream=httpx.ByteStream(zlib.compress(b'x' * 100))),
                          httpx.Response(200, headers={'content-encoding': 'br'}, content=b'x')):
-            with patch('video_http.MAX_RESPONSE', 4), self.assertRaises(VideoError):
+            with patch('video.video_http.MAX_RESPONSE', 4), self.assertRaises(VideoError):
                 self.fetch(lambda r, response=response: response)
-        with patch('video_http.MAX_TOTAL', 2), self.assertRaises(VideoError):
+        with patch('video.video_http.MAX_TOTAL', 2), self.assertRaises(VideoError):
             self.fetch(lambda r: httpx.Response(200, content=b'123'))
         transport = SafeHTTP('bilibili')
         transport.requests = 24
@@ -387,7 +387,7 @@ class VideoBackendTests(unittest.IsolatedAsyncioTestCase):
             entered.set()
             return process
 
-        with patch('video_backend.asyncio.create_subprocess_exec', side_effect=spawn):
+        with patch('video.video_backend.asyncio.create_subprocess_exec', side_effect=spawn):
             task = asyncio.create_task(backend.resolve(BV))
             await asyncio.wait_for(entered.wait(), 5)
             task.cancel()

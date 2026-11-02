@@ -20,9 +20,9 @@ from card_fetch import (  # noqa: E402
     fetch_public_card_content,
     public_url,
 )
-from test_cards import b64, chunk, make_png  # noqa: E402
 
 from cards import MAX_CARD_METADATA, CardError, CharacterCard  # noqa: E402
+from tests.test_cards import b64, chunk, make_png  # noqa: E402
 
 
 class PublicFetchTests(unittest.IsolatedAsyncioTestCase):

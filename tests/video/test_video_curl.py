@@ -13,11 +13,11 @@ from unittest.mock import patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from video_curl import response  # noqa: E402
-from video_http import SafeHTTP  # noqa: E402
-from video_platforms import VideoError  # noqa: E402
+from video.video_curl import response  # noqa: E402
+from video.video_http import SafeHTTP  # noqa: E402
+from video.video_platforms import VideoError  # noqa: E402
 
 URL = 'https://www.bilibili.com/video/BV1xx411c7mD'
 ERROR = 0xFFFFFFFF
@@ -108,14 +108,14 @@ class CurlTests(unittest.TestCase):
                 with response(URL, '8.8.8.8', {}, 2, 100):
                     self.fail('failed transport must not yield')
             self.assertEqual(caught.exception.code, expected)
-        with patch('video_curl.importlib.import_module', side_effect=ImportError), self.assertRaises(VideoError) as caught:
+        with patch('video.video_curl.importlib.import_module', side_effect=ImportError), self.assertRaises(VideoError) as caught:
             with response(URL, '8.8.8.8', {}, 2, 100):
                 pass
         self.assertEqual(caught.exception.code, 'BACKEND_UNAVAILABLE')
 
     def test_callback_deadline_and_ipv6_pin(self):
         with patch.dict(sys.modules, {'curl_cffi': self.native()}):
-            with patch('video_curl.time.monotonic', side_effect=[0, 3]), self.assertRaises(VideoError) as caught:
+            with patch('video.video_curl.time.monotonic', side_effect=[0, 3]), self.assertRaises(VideoError) as caught:
                 with response(URL, '2001:4860:4860::8888', {}, 2, 100):
                     pass
         self.assertEqual(caught.exception.code, 'TIMEOUT')
@@ -134,7 +134,7 @@ class CurlTests(unittest.TestCase):
         self.assertEqual(native.lib.write_callback(data, 1, 11, handle), ERROR)
 
 
-from test_video import VideoHTTPTests as _VideoHTTPTests  # noqa: E402
+from tests.video.test_video import VideoHTTPTests as _VideoHTTPTests  # noqa: E402
 
 
 class BrowserHTTPTests(_VideoHTTPTests):
@@ -158,7 +158,7 @@ class BrowserHTTPTests(_VideoHTTPTests):
         dns = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (ip, 443)) for ip in addresses]
         transport = transport or SafeHTTP('bilibili', browser=True)
         transport.browser = True
-        with patch('video_curl.response', native), patch('socket.getaddrinfo', return_value=dns):
+        with patch('video.video_curl.response', native), patch('socket.getaddrinfo', return_value=dns):
             return transport.fetch(url, **kwargs)
 
 

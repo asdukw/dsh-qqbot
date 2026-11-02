@@ -10,12 +10,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from video_backend import VideoBackend
-from video_delivery import VideoMaterializer
-from video_platforms import VideoError, VideoTarget
-from video_resolver import VideoSettings
-from video_sending import send_request, send_video
-from video_store import VideoStore
+from video.video_backend import VideoBackend
+from video.video_delivery import VideoMaterializer
+from video.video_platforms import VideoError, VideoTarget
+from video.video_resolver import VideoSettings
+from video.video_sending import send_request, send_video
+from video.video_store import VideoStore
 
 
 @dataclass(eq=False)

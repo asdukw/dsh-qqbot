@@ -117,9 +117,9 @@ from tasks import (
     spec_of,
 )
 from usage import UsageStore
-from video_platforms import contains_video_link
-from video_resolver import VideoSettings
-from video_service import VideoService
+from video.video_platforms import contains_video_link
+from video.video_resolver import VideoSettings
+from video.video_service import VideoService
 from voice import (
     VoiceError,
     extract_voice_marker,

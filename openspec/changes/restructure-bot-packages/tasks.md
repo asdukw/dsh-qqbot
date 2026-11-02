@@ -16,19 +16,19 @@
 
 ## 3. 拆分 main.py
 
-- [ ] 3.1 新建 `bot/app.py`，把 `Bot` 类、消息处理、主动互动和归档钩子从 `main.py` 移入；验证方式：`from app import Bot` 可用，`tests/test_logging.py`、`tests/test_group_images.py`、`tests/test_interaction_turns.py` 等依赖 `Bot` 的测试通过。
-- [ ] 3.2 新建 `bot/cli/`，把 argparse 子命令（`--check*`、`--list-models`、`--use-model`、`--set-model`、卡片管理）与 `check_*` 函数移入；验证方式：`python bot/main.py --help`、`--list-models`、`--check`（不实际连模型时用 `--help` 覆盖分发）与迁移前输出一致。
-- [ ] 3.3 把 `main.py` 缩成入口 shim（参数解析 + 分发），保留 `AppConfig`/`load_config`/`make_llm_client`/`build_dsh_system_prompt`/`_shrink_image` 的 re-export；验证方式：`python bot/main.py --help` 正常，systemd 的 `ExecStart` 路径无需修改。
-- [ ] 3.4 迁移 13 个测试文件的 `from main import` 与 26 处 `patch("main.X")` 到新模块（`app`、`config`、`cli`、对应功能模块）；验证方式：`grep -R "patch(\"main\." tests/` 无结果，`python -m unittest discover -s tests` 全绿。
-- [ ] 3.5 跑全量门禁并做一次入口级冒烟：`python bot/main.py --help`、`python bot/admin_ui.py --help`（或等价参数）；验证方式：两条命令退出码为 0，测试/ruff/pyright 全绿。
-- [ ] 3.6 部署到 ECS 并运行 `verify-qqbot.sh`，确认 `qqbot`、`qqbot-admin`、`/healthz`、`/readyz` 全 PASS；验证方式：部署输出全部 `[PASS]`。
+- [x] 3.1 新建 `bot/app.py`，把 `Bot` 类、消息处理、主动互动和归档钩子从 `main.py` 移入；验证方式：`from app import Bot` 可用，`tests/test_logging.py`、`tests/test_group_images.py`、`tests/test_interaction_turns.py` 等依赖 `Bot` 的测试通过。
+- [x] 3.2 新建 `bot/cli/`，把 argparse 子命令（`--check*`、`--list-models`、`--use-model`、`--set-model`、卡片管理）与 `check_*` 函数移入；验证方式：`python bot/main.py --help`、`--list-models`、`--check`（不实际连模型时用 `--help` 覆盖分发）与迁移前输出一致。
+- [x] 3.3 把 `main.py` 缩成入口 shim（参数解析 + 分发），保留 `AppConfig`/`load_config`/`make_llm_client`/`build_dsh_system_prompt`/`_shrink_image` 的 re-export；验证方式：`python bot/main.py --help` 正常，systemd 的 `ExecStart` 路径无需修改。
+- [x] 3.4 迁移 13 个测试文件的 `from main import` 与 26 处 `patch("main.X")` 到新模块（`app`、`config`、`cli`、对应功能模块）；验证方式：`grep -R "patch(\"main\." tests/` 无结果，`python -m unittest discover -s tests` 全绿。
+- [x] 3.5 跑全量门禁并做一次入口级冒烟：`python bot/main.py --help`、`python bot/admin_ui.py --help`（或等价参数）；验证方式：两条命令退出码为 0，测试/ruff/pyright 全绿。
+- [x] 3.6 部署到 ECS 并运行 `verify-qqbot.sh`，确认 `qqbot`、`qqbot-admin`、`/healthz`、`/readyz` 全 PASS；验证方式：部署输出全部 `[PASS]`。
 
 ## 4. video 包试点
 
-- [ ] 4.1 新建 `bot/video/`，移入 12 个 `video_*.py` 并加 `__init__.py`；把所有 import 改为 `from video.<module> import ...`，视频模块改用 `core.http`；验证方式：`ruff check .`、`pyright` 零错误，`tests/test_video.py`、`tests/test_video_worker.py`、`tests/test_video_credentials.py` 通过。
-- [ ] 4.2 把视频测试移入 `tests/video/` 并补 `__init__.py`，更新 `sys.path` 与模块名；验证方式：`python -m unittest discover -s tests` 仍能发现全部视频测试，数量与迁移前一致。
-- [ ] 4.3 更新 `.github/workflows/ci.yml` 的 `py_compile bot/*.py` 为 `python -m compileall -q bot`，并更新 `deploy/install-bot.sh` 用 `find` 清理所有 `__pycache__`；验证方式：本地运行 `python -m compileall -q bot` 成功，脚本语法检查通过。
-- [ ] 4.4 更新 `deploy/napcat/diagnostics/*.py` 中指向旧视频模块的导入；验证方式：在仓库根以 `/opt/qqbot/bot` 等价路径运行诊断脚本的 import 阶段不报 `ModuleNotFoundError`。
+- [x] 4.1 新建 `bot/video/`，移入 12 个 `video_*.py` 并加 `__init__.py`；把所有 import 改为 `from video.<module> import ...`，视频模块改用 `core.http`；验证方式：`ruff check .`、`pyright` 零错误，`tests/test_video.py`、`tests/test_video_worker.py`、`tests/test_video_credentials.py` 通过。
+- [x] 4.2 把视频测试移入 `tests/video/` 并补 `__init__.py`，更新 `sys.path` 与模块名；验证方式：`python -m unittest discover -s tests -t .` 仍能发现全部视频测试，数量与迁移前一致。`tests/` 也必须成为包，否则 `tests/video` 会与 `bot/video` 撞名。
+- [x] 4.3 更新 `.github/workflows/ci.yml` 的 `py_compile bot/*.py` 为 `python -m compileall -q bot`，并更新 `deploy/install-bot.sh` 用 `find` 清理所有 `__pycache__`；验证方式：本地运行 `python -m compileall -q bot` 成功，脚本语法检查通过。
+- [x] 4.4 更新 `deploy/napcat/diagnostics/*.py` 中指向旧视频模块的导入；验证方式：在仓库根以 `/opt/qqbot/bot` 等价路径运行诊断脚本的 import 阶段不报 `ModuleNotFoundError`。
 - [ ] 4.5 部署并验证视频解析：发送一条测试链接或运行现有视频测试，确认 `video_service` 可导入、任务入队正常；验证方式：`verify-qqbot.sh` 全 PASS，日志无新 `ModuleNotFoundError`/`ImportError`。
 
 ## 5. story 与 panel
@@ -72,3 +72,5 @@
 
 - 2026-11-02 基线：`unittest` Ran 747 tests, OK；`ruff check .` All checks passed；`pyright` 0 errors。`tests/` 有 54 个 `test_*.py` 和 1 个 `container_smoke.py`。
 - 2026-11-02 结构护栏：`tests/test_import_boundaries.py` 2 tests OK；当前树无违规。
+- 2026-11-02 video 包：12 个模块迁入 `bot/video/`，5 个测试迁入 `tests/video/`；`tests/` 与各子目录补 `__init__.py`，门禁改为 `discover -s tests -t .`。全量 Ran 749 tests OK；`ruff check .` All checks passed；`pyright` 0 errors；`compileall -q bot` 成功；`bash -n deploy/install-bot.sh` 通过。
+- 2026-11-02 迁移中发现并修复：函数内缩进懒导入（`video_http`、`video_resolver`、`video_worker`）漏改、worker 启动路径被字符串替换误改、跨测试模块导入（`test_interaction_turns`、`test_story`）需改为 `tests.*`。

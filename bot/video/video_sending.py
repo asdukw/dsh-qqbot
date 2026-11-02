@@ -7,8 +7,9 @@ import re
 import time
 
 from onebot import OneBotError, OneBotRejected
-from video_platforms import VideoError, VideoTarget, parse_source
-from video_store import VideoStore
+
+from video.video_platforms import VideoError, VideoTarget, parse_source
+from video.video_store import VideoStore
 
 
 def send_request(text: str) -> VideoTarget | None:

@@ -36,6 +36,7 @@ extraPaths = ["bot"]
 # diagnostics to unittest, which runs them for real.
 [[tool.pyright.executionEnvironments]]
 root = "tests"
+extraPaths = [".", "bot"]
 reportArgumentType = "none"
 reportAttributeAccessIssue = "none"
 reportOptionalMemberAccess = "none"

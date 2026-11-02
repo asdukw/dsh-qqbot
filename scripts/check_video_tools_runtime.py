@@ -19,9 +19,9 @@ from unittest.mock import AsyncMock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
 
 from deepseek_harness import DeepSeekHarness  # pyright: ignore[reportMissingImports]  # noqa: E402
-from video_delivery import VideoArtifact  # noqa: E402
-from video_resolver import VideoSettings  # noqa: E402
-from video_service import VideoService  # noqa: E402
+from video.video_delivery import VideoArtifact  # noqa: E402
+from video.video_resolver import VideoSettings  # noqa: E402
+from video.video_service import VideoService  # noqa: E402
 
 PHASE = 'video'
 REQUESTS = 0
@@ -100,7 +100,7 @@ async def main():
             root = Path(tmp)
             service.settings.media_directory = str(root / 'media')
             service.settings.delivery_database = str(root / 'deliveries.db')
-            from video_delivery import VideoMaterializer
+            from video.video_delivery import VideoMaterializer
             service.materializer = VideoMaterializer(service.settings, service.backend)
             service.sender = AsyncMock(return_value={'message_id': 123})
             plugin = (Path(__file__).resolve().parents[1] / 'dsh/video-tools.mjs').as_uri()

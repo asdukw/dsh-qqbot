@@ -11,8 +11,8 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 
-from video_platforms import VideoError, parse_source
-from video_resolver import VideoSettings
+from video.video_platforms import VideoError, parse_source
+from video.video_resolver import VideoSettings
 
 
 async def bounded_read(reader: asyncio.StreamReader, limit: int) -> bytes:
@@ -191,7 +191,7 @@ class VideoBackend:
                 "-B",
                 "-c",
                 bootstrap,
-                str(worker.parent),
+                str(worker.parent.parent),
                 str(worker),
                 cwd=str(worker.parent),
                 env=env,

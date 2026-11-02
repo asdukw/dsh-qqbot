@@ -123,7 +123,8 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         from story_models import StorySettings
         from story_runtime import StoryRuntime
         from story_store import StoryStore
-        from test_story import definition
+
+        from tests.test_story import definition
         store = StoryStore(Path(self.tmp.name) / 'story.db')
         self.bot.client = SimpleNamespace()
         self.bot.story = StoryRuntime(self.bot, store, StorySettings(enabled=True))
@@ -380,7 +381,8 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         from story_models import StorySettings
         from story_runtime import StoryRuntime
         from story_store import StoryStore
-        from test_story import definition
+
+        from tests.test_story import definition
         store = StoryStore(Path(self.tmp.name) / 'story.db')
         self.bot.client = SimpleNamespace()
         self.bot.story = StoryRuntime(self.bot, store, StorySettings(enabled=True))

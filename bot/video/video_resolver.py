@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from video_platforms import VideoError, VideoTarget
+from video.video_platforms import VideoError, VideoTarget
 
 
 @dataclass
@@ -46,7 +46,7 @@ class VideoSettings:
         return self.credentials(platform)[0]
 
     def credentials(self, platform: str) -> tuple[str, tuple]:
-        from video_credentials import CredentialError, effective
+        from video.video_credentials import CredentialError, effective
         legacy = self.bilibili_cookies if platform == 'bilibili' else self.douyin_cookies
         try:
             return effective(self.credentials_directory, platform, legacy)

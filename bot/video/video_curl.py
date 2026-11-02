@@ -8,7 +8,8 @@ from contextlib import closing, contextmanager
 from typing import Any
 
 import httpx
-from video_platforms import VideoError
+
+from video.video_platforms import VideoError
 
 VERSION = '0.17.0'
 MAX_HEADERS = 64 * 1024

@@ -14,11 +14,11 @@ from unittest.mock import patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from video_http import SafeHTTP, handler_class  # noqa: E402
-from video_platforms import VideoError  # noqa: E402
-from video_worker import Quiet, extract  # noqa: E402
+from video.video_http import SafeHTTP, handler_class  # noqa: E402
+from video.video_platforms import VideoError  # noqa: E402
+from video.video_worker import Quiet, extract  # noqa: E402
 
 BV = 'BV1xx411c7mD'
 
@@ -75,8 +75,8 @@ class ExtractorTests(unittest.TestCase):
         def transport(platform, **options):
             self.assertTrue(options.get('browser'))
             return SafeHTTP(platform)
-        with (patch('video_worker.SafeHTTP', side_effect=transport),
-              patch('video_http.httpx.Client', side_effect=client),
+        with (patch('video.video_worker.SafeHTTP', side_effect=transport),
+              patch('video.video_http.httpx.Client', side_effect=client),
               patch('socket.getaddrinfo', return_value=dns),
               patch.object(ydl_class, 'download', side_effect=AssertionError('download forbidden')),
               patch.object(ydl_class, 'add_default_info_extractors', side_effect=AssertionError('default extractors forbidden')),

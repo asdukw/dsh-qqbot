@@ -13,10 +13,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from video_backend import VideoBackend, bounded_read, stop_process
-from video_media import hd_dimensions
-from video_platforms import VideoError
-from video_resolver import VideoSettings, number
+from video.video_backend import VideoBackend, bounded_read, stop_process
+from video.video_media import hd_dimensions
+from video.video_platforms import VideoError
+from video.video_resolver import VideoSettings, number
 
 DISK_LIMIT = 256 * 1024 * 1024
 RETENTION = 600

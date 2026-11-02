@@ -10,10 +10,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from video_credentials import CredentialError, load_jar
-from video_http import SafeHTTP, handler_class
-from video_platforms import VideoError, parse_source, platform_http_error
-from video_resolver import project
+
+from video.video_credentials import CredentialError, load_jar
+from video.video_http import SafeHTTP, handler_class
+from video.video_platforms import VideoError, parse_source, platform_http_error
+from video.video_resolver import project
 
 VERSION = "2026.10.26"
 
@@ -236,7 +237,7 @@ def extract(payload: dict) -> dict:
                     )
             result = project(info, target)
             if payload.get('materialize'):
-                from video_media import download_tracks
+                from video.video_media import download_tracks
                 result['artifacts'] = download_tracks(
                     info, target.platform, payload['directory'], payload['max_bytes'],
                     payload['max_duration'], payload.get('download_timeout', 35))

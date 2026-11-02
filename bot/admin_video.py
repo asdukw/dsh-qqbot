@@ -6,9 +6,9 @@ import ipaddress
 import json
 from urllib.parse import urlparse
 
-from video_credentials import DEFAULT_DIRECTORY, PLATFORMS, CredentialError
-from video_credentials import save as save_credentials
-from video_credentials import status as credential_status
+from video.video_credentials import DEFAULT_DIRECTORY, PLATFORMS, CredentialError
+from video.video_credentials import save as save_credentials
+from video.video_credentials import status as credential_status
 
 
 def local_channel(handler, *, mutation=False) -> bool:

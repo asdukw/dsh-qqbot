@@ -80,7 +80,8 @@ try {
 class InteractionReceiptFaultTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_plugin_real_bridge_lost_receipts_and_final_arbitration(self):
         from dsh_client import _raw_turn
-        from test_interaction_turns import InteractionTurnTests
+
+        from tests.test_interaction_turns import InteractionTurnTests
 
         plugin = (Path(__file__).resolve().parents[1] / 'dsh/interaction-tools.mjs').as_uri()
         fixture = InteractionTurnTests()

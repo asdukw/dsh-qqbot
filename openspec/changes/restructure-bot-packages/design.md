@@ -80,14 +80,17 @@
 
 ### 8. 测试镜像包结构
 
-`tests/` 下建立与 `bot/` 同名的目录，子目录加 `__init__.py`（`unittest discover` 只递归包目录），入口级测试留在 `tests/` 根。
+`tests/` 下建立与 `bot/` 同名的目录，子目录加 `__init__.py`（`unittest discover` 只递归包目录），入口级测试留在 `tests/` 根。`tests/` 本身也必须是包：否则 `tests/video` 会被当成顶层 `video` 导入，与 `bot/video` 撞名。
 
 ```
 tests/
+  __init__.py
   core/ video/ story/ panel/ cards/ memory/ voice/ interaction/ media/
   test_cli.py test_app.py
   fixtures/
 ```
+
+门禁命令相应改为 `python -m unittest discover -s tests -t . -v`：`-t .` 让顶层包为仓库根，子目录测试的模块名是 `tests.video.test_x`，`video` 仍从 `bot/` 解析。
 
 - **为什么**：测试目录是找代码的第二入口；镜像后“模块在哪、测试在哪”有稳定对应。
 - **备选**：保持平铺只改文件名前缀。改动小，但解决了用户提出的“测试跟代码脱节”问题的一半，放弃。
@@ -107,7 +110,7 @@ tests/
 
 - **测试 patch 打错桩** → 第二步单独一个 commit；先迁移 `from main import`，再逐个迁移 26 处 `patch("main.X")`；迁移后跑全量测试，并用 `grep -R "patch(\"main\." tests/` 确认清零。
 - **循环依赖** → 严格执行依赖方向；迁移每个包后检查 `core/` 的 import，必要时用一次性 AST 脚本校验。`panel -> story/video/voice` 允许，反向禁止。
-- **`unittest discover` 找不到子目录测试** → 子目录补 `__init__.py`，并在第一步迁移后立即跑全量测试确认数量仍是 747。
+- **`unittest discover` 找不到子目录测试或与 `bot/` 撞名** → `tests/` 与子目录都补 `__init__.py`，门禁改用 `discover -s tests -t .`；迁移 `video/` 后立即跑全量测试确认数量仍是 747。
 - **CI / 部署清理漏掉子包** → 与 `video/` 试点同一步更新 `compileall` 和 `find ... __pycache__`。
 - **诊断脚本导入路径失效** → `deploy/napcat/diagnostics/*.py` 依赖 `sys.path.insert(0, "/opt/qqbot/bot")` 和旧模块名；在每个包迁移时同步更新，并在部署后跑一次诊断脚本。
 - **纯移动产生 diff 噪声** → 每一步只做移动 + import 调整，不改逻辑；review 时用 `git diff -M` 确认重命名识别正确。

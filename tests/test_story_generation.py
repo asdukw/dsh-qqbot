@@ -30,7 +30,8 @@ from story_models import (  # noqa: E402
     story_warnings,
 )
 from story_store import StoryStore  # noqa: E402
-from test_story import card, definition  # noqa: E402
+
+from tests.test_story import card, definition  # noqa: E402
 
 
 def parts():
