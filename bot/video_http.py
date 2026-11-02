@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 from urllib.request import Request as CookieRequest
 
 import httpx
-from card_fetch import CardFetchError, _public_ip
+from core.http import HttpError, public_ip
 from video_platforms import VideoError, checked_url, parse_source, platform_http_error
 
 MAX_RESPONSE = 2 * 1024 * 1024
@@ -43,8 +43,8 @@ class SafeHTTP:
                 original = httpx.URL(url)
                 try:
                     answers = socket.getaddrinfo(original.host, 443, type=socket.SOCK_STREAM)
-                    addresses = [_public_ip(str(answer[4][0])) for answer in answers]
-                except (OSError, CardFetchError) as exc:
+                    addresses = [public_ip(str(answer[4][0])) for answer in answers]
+                except (OSError, HttpError) as exc:
                     raise VideoError(
                         "UPSTREAM_ERROR", "Video destination unavailable or forbidden"
                     ) from exc

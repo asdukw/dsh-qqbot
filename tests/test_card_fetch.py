@@ -42,7 +42,7 @@ class PublicFetchTests(unittest.IsolatedAsyncioTestCase):
             return real_client(transport=httpx.MockTransport(streaming), **settings)
 
         with (patch('httpx.AsyncClient', side_effect=client),
-              patch('card_fetch._resolve_public', new_callable=AsyncMock, return_value='8.8.8.8') as dns):
+              patch('core.http.resolve_public', new_callable=AsyncMock, return_value='8.8.8.8') as dns):
             result = await fetch_public_card_content(url, **kwargs)
         self.assertFalse(options[0]['trust_env'])
         self.assertFalse(options[0]['follow_redirects'])
@@ -94,7 +94,7 @@ class PublicFetchTests(unittest.IsolatedAsyncioTestCase):
         async def slow(host):
             await asyncio.sleep(0.05)
             return '8.8.8.8'
-        with patch('card_fetch._resolve_public', side_effect=slow):
+        with patch('core.http.resolve_public', side_effect=slow):
             with self.assertRaises(CardFetchError):
                 await fetch_public_card_content('https://cards.example/card', timeout=0.01)
 
@@ -116,7 +116,7 @@ class PublicFetchTests(unittest.IsolatedAsyncioTestCase):
                 public_url(url)
 
     def test_data_uri_is_bounded_before_decoding(self):
-        with patch('card_fetch.MAX_CARD_BYTES', 3), patch('card_fetch.base64.b64decode') as decode:
+        with patch('card_fetch.MAX_CARD_BYTES', 3), patch('core.http.base64.b64decode') as decode:
             with self.assertRaises(CardFetchError):
                 _decode_data_uri('data:image/png;base64,' + 'A' * 8)
             decode.assert_not_called()

@@ -134,7 +134,7 @@ class SubscriptionTests(unittest.TestCase):
     def test_add_and_duplicate_log_safely_and_keep_stored_url(self) -> None:
         # A missing title falls back to the original URL in the store, not logs.
         xml = b"<rss><channel><item><guid>1</guid></item></channel></rss>"
-        with patch("main.fetch_feed", new=AsyncMock(return_value=xml)) as fetch, self.assertLogs("qqbot", level="INFO") as logs:
+        with patch("app.fetch_feed", new=AsyncMock(return_value=xml)) as fetch, self.assertLogs("qqbot", level="INFO") as logs:
             first, created = asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
             second, repeated = asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertTrue(created)
@@ -151,7 +151,7 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_fetch_failure_is_logged_safely_and_not_stored(self) -> None:
         error = FeedError(f"failed {PRIVATE_URL}", status=503, detail=f"upstream {PRIVATE_URL} private-token")
-        with patch("main.fetch_feed", new=AsyncMock(side_effect=error)), self.assertLogs("qqbot", level="WARNING") as logs:
+        with patch("app.fetch_feed", new=AsyncMock(side_effect=error)), self.assertLogs("qqbot", level="WARNING") as logs:
             with self.assertRaises(FeedError):
                 asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertEqual(self.store.count(), 0)
@@ -183,7 +183,7 @@ class SubscriptionTests(unittest.TestCase):
             self.assertEqual(self.store.count(), 0)
 
     def test_parse_failure_is_logged_and_not_stored(self) -> None:
-        with patch("main.fetch_feed", new=AsyncMock(return_value=b"not XML")), self.assertLogs("qqbot", level="WARNING") as logs:
+        with patch("app.fetch_feed", new=AsyncMock(return_value=b"not XML")), self.assertLogs("qqbot", level="WARNING") as logs:
             with self.assertRaises(FeedError):
                 asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertEqual(self.store.count(), 0)

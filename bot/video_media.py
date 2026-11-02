@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
-from card_fetch import CardFetchError, _public_ip, public_url
+from core.http import HttpError, public_ip, public_url
 from video_platforms import VideoError
 from video_resolver import number
 
@@ -24,7 +24,7 @@ def media_url(url: str, platform: str) -> str:
         host = (urlsplit(url).hostname or '').lower()
         if not any(host == d or host.endswith('.' + d) for d in CDNS.get(platform, ())):
             raise ValueError('unsupported CDN')
-    except (ValueError, CardFetchError) as exc:
+    except (ValueError, HttpError) as exc:
         raise VideoError('UNSUPPORTED_MEDIA', 'Media destination is not an approved platform CDN') from exc
     return url
 
@@ -103,8 +103,8 @@ def download_tracks(info: dict, platform: str, directory: str, max_bytes: int,
                     original = httpx.URL(current)
                     try:
                         answers = socket.getaddrinfo(original.host, 443, type=socket.SOCK_STREAM)
-                        ips = [_public_ip(str(answer[4][0])) for answer in answers]
-                    except (OSError, CardFetchError) as exc:
+                        ips = [public_ip(str(answer[4][0])) for answer in answers]
+                    except (OSError, HttpError) as exc:
                         raise VideoError('UPSTREAM_ERROR', 'Media destination is unavailable or forbidden') from exc
                     remaining = deadline - time.monotonic()
                     if not ips or remaining <= 0:

@@ -221,7 +221,7 @@ class ReplyCorrelationTests(unittest.IsolatedAsyncioTestCase):
 
         bot.client = SimpleNamespace(chat=chat)
         event = MessageEvent("private", 7, 0, "message-sentinel", False, "test")
-        with patch("main.build_messages", return_value=[]), self.assertLogs(level="INFO") as logs:
+        with patch("app.build_messages", return_value=[]), self.assertLogs(level="INFO") as logs:
             await bot.handle(event)
         self.assertEqual(len(request_ids(logs.output)), 1)
         output = "\n".join(logs.output)
@@ -235,7 +235,7 @@ class ReplyCorrelationTests(unittest.IsolatedAsyncioTestCase):
         bot.dsh = None
         bot.client = SimpleNamespace(chat=AsyncMock(return_value="reply-sentinel"))
         event = MessageEvent("private", 7, 0, "message-sentinel", False, "test")
-        with patch("main.build_messages", return_value=[]), self.assertLogs(level="INFO") as logs:
+        with patch("app.build_messages", return_value=[]), self.assertLogs(level="INFO") as logs:
             await bot._reply_llm("private:7", event, event.text)
         self.assertEqual(len(request_ids(logs.output)), 1)
         self.assertIn("reply processing finished", "\n".join(logs.output))
@@ -319,7 +319,7 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
             for failure in (httpx.Response(403), httpx.ConnectError(f"failed {URL}")):
                 with self.subTest(method=method.__name__, failure=type(failure).__name__):
                     get = AsyncMock(side_effect=failure) if isinstance(failure, Exception) else AsyncMock(return_value=failure)
-                    with patch("main.httpx.AsyncClient") as client, self.assertLogs("qqbot", level="WARNING") as logs:
+                    with patch("app.httpx.AsyncClient") as client, self.assertLogs("qqbot", level="WARNING") as logs:
                         client.return_value.__aenter__.return_value.get = get
                         await method([URL] if method.__name__ == "_image_urls" else URL)
                     self.assertNotIn(SECRET, "\n".join(logs.output))
@@ -345,7 +345,7 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
             async def media_turn() -> None:
                 await bot._send_sticker(event, SECRET)
                 bot.stickers = None
-                with patch("main.render_meme", return_value=image):
+                with patch("app.render_meme", return_value=image):
                     self.assertTrue(await bot._send_meme(event, SECRET))
 
             with self.assertLogs("qqbot", level="INFO") as logs:

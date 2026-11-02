@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
-from card_fetch import CardFetchError, public_url
+from core.http import HttpError, public_url
 
 
 class VideoError(RuntimeError):
@@ -79,7 +79,7 @@ def checked_url(url: str, platform: str) -> str:
         host = (urlsplit(url).hostname or "").lower()
         if host not in HOSTS.get(platform, set()):
             raise ValueError("unsupported host")
-    except (ValueError, CardFetchError) as exc:
+    except (ValueError, HttpError) as exc:
         raise VideoError(
             "INVALID_SOURCE", "Only supported public platform HTTPS URLs are allowed"
         ) from exc

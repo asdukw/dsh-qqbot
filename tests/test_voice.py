@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
-import main  # noqa: E402
+import app  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
 from voice import (  # noqa: E402
     MAX_CHARS,
@@ -198,26 +198,26 @@ class VoiceProbabilityTests(unittest.TestCase):
     def test_roll_follows_the_configured_probability(self) -> None:
         from unittest.mock import patch
 
-        with patch("main.random.random", return_value=0.4):
+        with patch("app.random.random", return_value=0.4):
             self.assertTrue(self.bot._voice_roll("晚安呀"))
-        with patch("main.random.random", return_value=0.6):
+        with patch("app.random.random", return_value=0.6):
             self.assertFalse(self.bot._voice_roll("晚安呀"))
 
     def test_long_text_is_also_eligible(self) -> None:
         from unittest.mock import patch
 
-        with patch("main.random.random", return_value=0.0):
+        with patch("app.random.random", return_value=0.0):
             self.assertTrue(self.bot._voice_roll("长" * 200))
 
     def test_disabled_or_zero_probability_never_rolls(self) -> None:
         from unittest.mock import patch
 
         self.bot.config.voice.probability = 0
-        with patch("main.random.random", return_value=0.0):
+        with patch("app.random.random", return_value=0.0):
             self.assertFalse(self.bot._voice_roll("晚安"))
         self.bot.config.voice.probability = 0.5
         self.bot.config.voice.enabled = False
-        with patch("main.random.random", return_value=0.0):
+        with patch("app.random.random", return_value=0.0):
             self.assertFalse(self.bot._voice_roll("晚安"))
 
 
@@ -237,15 +237,15 @@ class SendVoiceTests(unittest.TestCase):
 
         self.bot.onebot = SimpleNamespace(send_private_record=send_private_record)
 
-        self._original = main.synthesize
+        self._original = app.synthesize
 
         async def fake_synth(text, voice, rate):
             return b"mp3-bytes"
 
-        main.synthesize = fake_synth
+        app.synthesize = fake_synth
 
     def tearDown(self) -> None:
-        main.synthesize = self._original
+        app.synthesize = self._original
 
     def event(self, user_id=7):
         return SimpleNamespace(message_type="private", user_id=user_id, group_id=None)
