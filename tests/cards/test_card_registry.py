@@ -179,7 +179,7 @@ class CardRegistryTests(unittest.TestCase):
 
     def test_install_from_json_and_png_bytes(self) -> None:
         record, created = self.registry.install_bytes(
-            json.dumps(payload("字节卡")).encode("utf-8"), source="memory.store.json",
+            json.dumps(payload("字节卡")).encode("utf-8"), source="memory.json",
         )
         self.assertTrue(created)
         self.assertEqual(record.name, "字节卡")

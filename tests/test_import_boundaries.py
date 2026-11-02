@@ -1,8 +1,9 @@
 """结构护栏：core 不依赖功能包，功能包不依赖入口与管理面板。
 
-迁移期间 `bot/` 仍是平铺的；本测试只约束已经成包的区域。规则刻意保持少而硬：
-依赖方向应当是 entrypoints -> cli/app -> panel -> features -> core，反向依赖
-会让后续拆包重新长成一张网。
+`bot/` 是导入根：功能已按 `core/`、`video/`、`story/`、`panel/`、`cards/`、
+`memory/`、`voice/`、`interaction/`、`media/` 成包。依赖方向应当是
+entrypoints -> cli/app -> panel -> features -> core，反向依赖会让后续拆包
+重新长成一张网。
 """
 
 from __future__ import annotations

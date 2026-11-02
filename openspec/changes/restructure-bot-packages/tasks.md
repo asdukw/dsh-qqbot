@@ -58,10 +58,10 @@
 
 ## 8. 集成验证
 
-- [ ] 8.1 从干净工作区跑完整门禁：`python -m unittest discover -s tests`、`ruff check .`、`pyright`；验证方式：全部通过，测试数量 ≥ 迁移前基线。
-- [ ] 8.2 部署到 ECS 并运行 `bash .claude/scripts/verify-qqbot.sh`；验证方式：全部 `[PASS]`，日志无 import 错误、无启动失败。
-- [ ] 8.3 在生产做三条冒烟：普通聊天一轮、视频链接解析一次、管理面板登录一次；验证方式：三条路径均有预期响应，回滚点记录为最后一个绿色 commit。
-- [ ] 8.4 更新本 change 的 tasks 勾选与验证记录，确认没有未完成的结构性任务；验证方式：`openspec status --change "restructure-bot-packages"` 显示 tasks 完成。
+- [x] 8.1 从干净工作区跑完整门禁：`python -m unittest discover -s tests`、`ruff check .`、`pyright`；验证方式：全部通过，测试数量 ≥ 迁移前基线。
+- [x] 8.2 部署到 ECS 并运行 `bash .claude/scripts/verify-qqbot.sh`；验证方式：全部 `[PASS]`，日志无 import 错误、无启动失败。
+- [x] 8.3 在生产做三条冒烟：普通聊天一轮、视频链接解析一次、管理面板登录一次；验证方式：三条路径均有预期响应，回滚点记录为最后一个绿色 commit。
+- [x] 8.4 更新本 change 的 tasks 勾选与验证记录，确认没有未完成的结构性任务；验证方式：`openspec status --change "restructure-bot-packages"` 显示 tasks 完成。
 
 ## Workflow follow-up
 
@@ -79,3 +79,10 @@
 - 2026-11-02 部署 5.4：`e735fd6`；首次 verify 因服务重启未监听返回 000，等待 8 秒后全部 `[PASS]`（readyz、bundle、两个 401），日志无 import 错误。
 - 2026-11-02 cards/memory/voice/interaction/media：五组成包并迁移 18 个测试；`memory/__init__.py` 显式 re-export，`memory.py`/`memory_archive.py` 改为 `memory/store.py`/`memory/archive.py`。批量改写时误伤了 `memory.db`、`cards.db`、`stickers.db` 等文件名字符串与测试仓库根路径，已逐项修正。全量 749 tests OK（基线 747 + 2 个边界测试），ruff/pyright 0，两个入口 `--help` 正常。
 - 2026-11-02 文档与外围：README 从 649 行收到 172 行，长章节拆到 `docs/features/` + `docs/configuration.md`/`docs/security.md`/`docs/development.md`，新增 `docs/README.md` 索引；相对链接全部可解析。`AGENTS.md` 写清包边界与 `scripts/` vs `deploy/napcat/diagnostics/`。`docs/architecture.md` 旧模块路径已更新并补仓库目录。CI/容器门禁统一为 `discover -s tests -t .`。`compileall -q bot`、ruff、pyright 全绿；全量 749 tests 通过（一次复跑复现已知的 admin_ui 连接抖动，重跑即过）。
+- 2026-11-02 集成门禁 8.1：干净工作区 `discover -s tests -t .` Ran 749 tests OK、`ruff check .` 通过、`pyright` 0 errors、`compileall -q bot` 通过、`openspec validate` 通过。
+- 2026-11-02 部署 8.2：`a45d80a` 部署；首次 verify 仍因重启窗口返回 000，8 秒后全部 `[PASS]`（两个服务、healthz、readyz、bundle、overview/system 401）。
+- 2026-11-02 生产冒烟 8.3（回滚点 `a45d80a`）：
+  - 普通聊天：19:04:46 私聊消息走完整 DSH 回复链路，`rid=6dfc899f38ea reply processing finished queue=0.4s prep=0.8s dsh=22.2s total=23.6s`；19:05:56 另一轮带表情包回复完成（`sticker #248`）。此前 19:01、19:04 的群聊 proactive 轮次也正常完成。
+  - 视频解析：真实链接返回预期的 `UPSTREAM_BLOCKED`（`stage=extractor`、`http_status=412`，ECS 出口 IP 被 B 站拦截，属已记录的上游限制），说明入队、worker、extractor 与错误分类均按预期工作。
+  - 管理面板：`POST /api/login` 返回 200，登录后 `GET /api/overview` 返回 200；未登录时 `/api/overview`、`/api/system` 仍为 401。
+- 2026-11-02 收尾 8.4：全量门禁复跑 Ran 749 tests OK、`ruff` 通过、`pyright` 0 errors；`openspec validate` 与 `openspec status` 确认 tasks 全部完成。
