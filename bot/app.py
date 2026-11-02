@@ -70,14 +70,6 @@ from interaction.interaction_service import InteractionLease, InteractionService
 from llm import LLMClient, LLMError
 from log_context import get_logger, request_context
 from media.images import ImageStore, StoredImage
-from media.meme import (
-    MemeError,
-    extract_meme_marker,
-    render_meme,
-)
-from media.meme import (
-    available as meme_available,
-)
 from media.stickers import (
     StickerError,
     StickerStore,
@@ -286,7 +278,6 @@ class Bot(PersonaRuntime):
         self._poke_cooldown = 8.0
         # Voice replies are rate limited per chat as well.
         self._voice_last: dict[int, float] = {}
-        self._meme_last: dict[int, float] = {}
         self._system_prompt = ""
         self.card_service: CardService | None = None
         self.video_service: VideoService | None = None
@@ -666,14 +657,6 @@ class Bot(PersonaRuntime):
             f"下次 {next_run.strftime('%m-%d %H:%M')}，内容：{record.message}）"
         )
         return f"{reply}\n{line}" if reply else line
-
-    def _meme_hint(self) -> str:
-        if not self.config.meme.enabled or not meme_available():
-            return ""
-        return (
-            chr(10) + "（想发梗图时，在回复最后单独一行写 "
-            f"[梗图: 不超过{self.config.meme.max_chars}字的文字]，会挑一张表情包当底图。）"
-        )
 
     def _voice_hint(self) -> str:
         if not self.config.voice.enabled:
@@ -1339,57 +1322,6 @@ class Bot(PersonaRuntime):
         log.info("voice reply sent to %s (%d bytes)", key, len(audio))
         return True
 
-    async def _send_meme(self, event: MessageEvent, text: str) -> bool:
-        require_safe(text)
-        config = self.config.meme
-        if not config.enabled:
-            return False
-        text = " ".join(text.split())[: config.max_chars]
-        if not text:
-            return False
-        key = event.group_id if event.group_id is not None else event.user_id
-        now = time.time()
-        if now - self._meme_last.get(key, 0.0) < config.cooldown_seconds:
-            return False
-        base: str | None = None
-        base_record = None
-        if self.stickers is not None:
-            base_record = self.stickers.pick("")
-            base = base_record.path if base_record is not None else None
-        path = None
-        try:
-            path = await asyncio.to_thread(
-                render_meme,
-                text,
-                base_image=base,
-                output_dir=config.directory,
-            )
-            data = await asyncio.to_thread(Path(path).read_bytes)
-        except (MemeError, OSError) as exc:
-            log.warning("meme render failed: %s", exc)
-            if path is not None:
-                Path(path).unlink(missing_ok=True)
-            return False
-        file = "base64://" + base64.b64encode(data).decode("ascii")
-        try:
-            if event.message_type == "group" and event.group_id is not None:
-                sent = await self.onebot.send_group_image(event.group_id, file)
-                self._remember_own_message(
-                    event.group_id, int(sent.get("message_id") or 0)
-                )
-            else:
-                await self.onebot.send_private_image(event.user_id, file)
-        except (OneBotError, TypeError, ValueError) as exc:
-            log.error("failed to send meme: %s", exc)
-            return False
-        finally:
-            Path(path).unlink(missing_ok=True)
-        self._meme_last[key] = now
-        if base_record is not None and self.stickers is not None:
-            self.stickers.mark_used(base_record.id)
-        log.info("meme sent to %s (chars=%d)", key, len(text))
-        return True
-
     async def _recall_block(
         self, event: MessageEvent, text: str, *, before_ts: int | None = None
     ) -> str:
@@ -1450,11 +1382,10 @@ class Bot(PersonaRuntime):
         reply, management = extract_task_management(reply)
         if management is not None:
             reply = await self._handle_task_management(event, reply, *management)
-        reply, meme_text = extract_meme_marker(reply)
         reply, wants_voice = extract_voice_marker(reply)
         visible, hint = extract_sticker_marker(reply)
         spoken = spoken_text(visible)
-        if not visible.strip() and meme_text is None and hint is None and not allow_silent:
+        if not visible.strip() and hint is None and not allow_silent:
             # A model can emit only hidden markers; do not leave the user with
             # silence after stripping hidden markers.
             visible = "……"
@@ -1481,10 +1412,7 @@ class Bot(PersonaRuntime):
                 else:
                     await self._send(event, chunk)
                 await asyncio.sleep(0.35)
-        meme_sent = (
-            await self._send_meme(event, meme_text) if meme_text is not None else False
-        )
-        if hint is not None and not meme_sent:
+        if hint is not None:
             await self._send_sticker(event, hint)
         return receipts
 
@@ -1535,14 +1463,14 @@ class Bot(PersonaRuntime):
         else:
             body = render_line(snapshot.current) if snapshot.current else text
         return (self._context_header(event) + '\n' + body + self._sticker_hint()
-                + self._task_hint(event) + self._voice_hint() + self._meme_hint(), len(snapshot.lines))
+                + self._task_hint(event) + self._voice_hint(), len(snapshot.lines))
 
     @staticmethod
     def _visible_reply(reply: str) -> str:
         visible = reply
         outer, schedule = extract_schedule(visible)
         visible = (outer + '\n' + render_schedule(schedule)).strip() if schedule else outer
-        for extract in (extract_task_marker, extract_task_management, extract_meme_marker,
+        for extract in (extract_task_marker, extract_task_management,
                         extract_voice_marker, extract_sticker_marker):
             visible, _ = extract(visible)
         return visible.strip()

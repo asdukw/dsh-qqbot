@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from content_policy import require_safe
-from media.meme import extract_meme_marker
 from media.stickers import extract_sticker_marker
 from onebot import OneBotRejected
 from schedule import extract_schedule, render_schedule
@@ -59,7 +58,6 @@ def _reject_markers(text: str) -> None:
     for parser in (
         extract_task_marker,
         extract_task_management, extract_voice_marker, extract_sticker_marker,
-        extract_meme_marker,
     ):
         visible, _ = parser(text)
         if ''.join(visible.split()) != compact:

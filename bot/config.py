@@ -155,15 +155,6 @@ class FeedsSection:
 
 
 @dataclass
-class MemeSection:
-    # Text memes rendered onto a sticker (or a gradient card).
-    enabled: bool = True
-    max_chars: int = 24
-    cooldown_seconds: int = 30
-    directory: str = "/var/lib/qqbot/memes"
-
-
-@dataclass
 class VoiceSection:
     # TTS voice replies; the model asks with a trailing "[语音]".
     # provider=edge uses `voice` as an edge-tts name; provider=fish uses it as
@@ -256,7 +247,6 @@ class AppConfig:
     daily: DailySection = field(default_factory=DailySection)
     approvals: ApprovalSection = field(default_factory=ApprovalSection)
     voice: VoiceSection = field(default_factory=VoiceSection)
-    meme: MemeSection = field(default_factory=MemeSection)
     feeds: FeedsSection = field(default_factory=FeedsSection)
     memory: MemorySection = field(default_factory=MemorySection)
     story: StorySettings = field(default_factory=StorySettings)
@@ -406,14 +396,6 @@ def load_config(path: str | Path) -> AppConfig:
         max_subs=max(0, int(feeds_raw.get("max_subs", 50))),
     )
 
-    meme_raw = _section(table, "meme")
-    meme = MemeSection(
-        enabled=bool(meme_raw.get("enabled", True)),
-        max_chars=max(4, int(meme_raw.get("max_chars", 24))),
-        cooldown_seconds=max(0, int(meme_raw.get("cooldown_seconds", 30))),
-        directory=str(meme_raw.get("directory", "/var/lib/qqbot/memes")),
-    )
-
     voice_raw = _section(table, "voice")
     voice = VoiceSection(
         enabled=bool(voice_raw.get("enabled", True)),
@@ -555,7 +537,6 @@ def load_config(path: str | Path) -> AppConfig:
         daily=daily,
         approvals=approvals,
         voice=voice,
-        meme=meme,
         feeds=feeds,
         memory=memory,
         story=StorySettings.model_validate(_section(table, "story")),

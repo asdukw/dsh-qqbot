@@ -158,14 +158,6 @@ check_seconds = 300
 max_new = 5
 max_subs = 50
 
-[meme]
-# Text memes: the model marks a reply with "[梗图: 文字]"; a sticker is used as
-# the base image (or a gradient card when the library is empty).
-enabled = true
-max_chars = 24
-cooldown_seconds = 30
-directory = "/var/lib/qqbot/memes"
-
 [voice]
 # TTS voice replies; the model marks a short reply with "[语音]".
 # provider: edge (free) | stepfun (Chinese voices) | fish (unreachable here)

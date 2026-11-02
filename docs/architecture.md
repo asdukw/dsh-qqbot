@@ -235,10 +235,9 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 - `FeedPoller` 每 `[feeds] check_seconds`（默认 300s）按 URL 去重抓取一次，RSS/Atom 由标准库解析；新条目按时间顺序转发，单次最多 `max_new` 条；失败写入 `last_error` 并在 `/sub list` 里显示。抓取对 `408/425/429/500/502/503/504` 和网络异常做有界退避重试（轮询额外 1 次、`/sub add` 额外 2 次，间隔 1 秒、3 秒），`FeedError` 带上 HTTP 状态码和 RSSHub 错误页的诊断摘要供日志排查；添加、重复添加和抓取/解析失败均有日志，URL 凭据与查询参数在写日志前脱敏。
 - B 站对阿里云机房 IP 直接返回 `-412 request was banned`，因此默认 `rsshub_base = https://rsshub.liumingye.cn`（可换镜像）。
 
-## 语音、梗图与记忆检索
+## 语音与记忆检索
 
 - 语音：`bot/voice/voice.py` 调 edge-tts 生成 mp3，`record` 段以 base64 发送（NapCat 实测接受 mp3）；模型用 `[语音]` 标记，超长或合成失败退回文字，每会话 30 秒冷却。
-- 梗图：`bot/media/meme.py` 用 Pillow 把 `[梗图: 文字]` 画到一张收藏表情（或渐变底卡）上，再走图片消息发送；每会话 30 秒冷却。
 - 记忆：`memory.db` 增加 external-content FTS5（trigram，中文子串可用）和增删触发器；回复前用当前文本的 3-gram 检索同会话历史，只取模型当前上下文之前的 3 条（DSH 为当前 session 开始前，thin-client 为已取出的 history 窗口之前），按内容去重后带 `MM-DD HH:MM` 时间注入 `[相关历史]`；短词回退 LIKE。
 
 ## 定时任务（`bot/tasks.py`）

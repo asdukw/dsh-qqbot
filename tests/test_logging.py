@@ -330,10 +330,9 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("example.invalid", "\n".join(logs.output))
                     get.assert_awaited_once_with(URL)
 
-    async def test_media_logs_keep_id_but_not_meme_or_sticker_text(self) -> None:
+    async def test_media_logs_keep_id_but_not_sticker_text(self) -> None:
         bot = object.__new__(Bot)
         bot.config = AppConfig()
-        bot._meme_last = {}
         bot._sticker_sends = {}
         bot._sticker_last = {}
         bot.config.stickers.send = True
@@ -348,18 +347,14 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
             @request_context
             async def media_turn() -> None:
                 await bot._send_sticker(event, SECRET)
-                bot.stickers = None
-                with patch("app.render_meme", return_value=image):
-                    self.assertTrue(await bot._send_meme(event, SECRET))
 
             with self.assertLogs("qqbot", level="INFO") as logs:
                 await media_turn()
         self.assertEqual(len(request_ids(logs.output)), 1)
         output = "\n".join(logs.output)
         self.assertIn("sent sticker #3", output)
-        self.assertIn("meme sent", output)
         self.assertNotIn(SECRET, output)
-        self.assertEqual(bot.onebot.send_private_image.await_count, 2)
+        self.assertEqual(bot.onebot.send_private_image.await_count, 1)
 
     async def test_sticker_download_errors_do_not_echo_url(self) -> None:
         for failure in (httpx.Response(403), httpx.ConnectError(f"failed {URL}")):

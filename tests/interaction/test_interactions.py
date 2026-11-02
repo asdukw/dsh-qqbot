@@ -184,7 +184,7 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_text_safety_and_every_hidden_control_parser(self):
         for marker in ('[定时: 喝水]', '[定时列表]',
-                       '[定时删除: 喝水]', '[语音]', '[表情: ]', '[梗图: 文字]'):
+                       '[定时删除: 喝水]', '[语音]', '[表情: ]'):
             with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, 'control markers'):
                 await self.call({'message_id': '101', 'text': 'hello' + marker})
         with self.assertRaises(ValueError):
