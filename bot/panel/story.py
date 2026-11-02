@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from personas import target_of
-from story_models import StorySettings
-from story_store import StoryStore
+from story.models import StorySettings
+from story.store import StoryStore
 
 
 def _card_names(path: str) -> dict[str, str]:

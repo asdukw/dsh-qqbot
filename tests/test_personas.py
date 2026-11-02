@@ -120,11 +120,11 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.memory.count('group:42'), 1)
 
     async def test_story_prepared_before_binding_and_public_synopsis(self) -> None:
-        from story_models import StorySettings
-        from story_runtime import StoryRuntime
-        from story_store import StoryStore
+        from story.models import StorySettings
+        from story.runtime import StoryRuntime
+        from story.store import StoryStore
 
-        from tests.test_story import definition
+        from tests.story.test_story import definition
         store = StoryStore(Path(self.tmp.name) / 'story.db')
         self.bot.client = SimpleNamespace()
         self.bot.story = StoryRuntime(self.bot, store, StorySettings(enabled=True))
@@ -378,11 +378,11 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sends, [])
 
     async def test_private_player_story_prepares_before_binding_and_resumes_own_save(self) -> None:
-        from story_models import StorySettings
-        from story_runtime import StoryRuntime
-        from story_store import StoryStore
+        from story.models import StorySettings
+        from story.runtime import StoryRuntime
+        from story.store import StoryStore
 
-        from tests.test_story import definition
+        from tests.story.test_story import definition
         store = StoryStore(Path(self.tmp.name) / 'story.db')
         self.bot.client = SimpleNamespace()
         self.bot.story = StoryRuntime(self.bot, store, StorySettings(enabled=True))

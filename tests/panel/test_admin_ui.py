@@ -17,9 +17,10 @@ from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from admin_ui import (  # noqa: E402
+from approvals import ApprovalStore  # noqa: E402
+from panel.server import (  # noqa: E402
     AdminHandler,
     ProviderModelsError,
     _model_list,
@@ -36,7 +37,6 @@ from admin_ui import (  # noqa: E402
     sticker_target,
     valid_session,
 )
-from approvals import ApprovalStore  # noqa: E402
 from usage import UsageStore  # noqa: E402
 
 # 1×1 transparent PNG: a real file the image endpoint can decode.
@@ -677,12 +677,12 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 403)
 
     def test_readyz_reports_transport_offline_separately_from_liveness(self) -> None:
-        with patch('admin_ui.transport_health', return_value={'ready': False, 'state': 'login_required'}):
+        with patch('panel.server.transport_health', return_value={'ready': False, 'state': 'login_required'}):
             response = self.get('/readyz')
             self.assertEqual(response.status, 503)
             self.assertEqual(json.loads(response.read())['state'], 'login_required')
             self.assertEqual(self.get('/healthz').status, 200)
-        with patch('admin_ui.transport_health', return_value={'ready': True, 'state': 'online'}):
+        with patch('panel.server.transport_health', return_value={'ready': True, 'state': 'online'}):
             self.assertEqual(self.get('/readyz').status, 200)
 
     def test_healthz_needs_no_auth(self) -> None:
@@ -1504,7 +1504,7 @@ class HttpTests(unittest.TestCase):
         async def fake_fish(text, **kwargs):
             return b"ID3fake"
 
-        with patch("admin_voice.synthesize_fish", new=fake_fish), patch.dict(
+        with patch("panel.voice.synthesize_fish", new=fake_fish), patch.dict(
             os.environ, {"FISH_API_KEY": "secret"}
         ):
             response = self.post("/api/voice/preview", {"provider": "fish", "voice": fish_voice}, cookie)

@@ -7,9 +7,9 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from admin_ui import FAIL_LIMIT, FAIL_WINDOW, AdminHandler  # noqa: E402
+from panel.server import FAIL_LIMIT, FAIL_WINDOW, AdminHandler  # noqa: E402
 
 SECRET = "private-request-sentinel"
 
@@ -56,7 +56,7 @@ class AdminLoggingTests(unittest.TestCase):
                 self.assertRegex(handler.wfile.getvalue().decode(), r"Error code: (400|501)")
 
     def test_limit_event_once_per_window_and_source(self) -> None:
-        with patch("admin_ui.time.time", return_value=100):
+        with patch("panel.server.time.time", return_value=100):
             with self.assertLogs("qqbot.admin", level="WARNING") as logs:
                 for _ in range(FAIL_LIMIT):
                     self.handler.do_POST()
@@ -67,7 +67,7 @@ class AdminLoggingTests(unittest.TestCase):
         self.assertEqual(output.count("outcome=rate_limited"), 1)
         self.assertEqual(output.count("outcome=invalid_password"), FAIL_LIMIT)
         self.assertNotIn(SECRET, output)
-        with patch("admin_ui.time.time", return_value=100 + FAIL_WINDOW + 1):
+        with patch("panel.server.time.time", return_value=100 + FAIL_WINDOW + 1):
             with self.assertLogs("qqbot.admin", level="WARNING") as renewed:
                 for _ in range(FAIL_LIMIT):
                     self.handler.do_POST()

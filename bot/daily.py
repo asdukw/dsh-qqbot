@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from admin_insights import top_words
+from core.text import top_words
 
 log = logging.getLogger(__name__)
 

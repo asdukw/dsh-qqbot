@@ -11,9 +11,10 @@ from content_policy import require_safe
 from onebot import OneBotError, OneBotRejected
 from personas import target_of
 from relationship_rules import Relationship
-from story_generation import StoryGenerator
-from story_models import Choice, RunState, StoryDefinition, StorySettings, advance, available
-from story_store import StoryStore, uid
+
+from story.generation import StoryGenerator
+from story.models import Choice, RunState, StoryDefinition, StorySettings, advance, available
+from story.store import StoryStore, uid
 
 STORY_HELP = '''/story setup  管理员补发当前角色的公开设定（不重开）
 /story setup retry  明确重试投递未知的设定介绍

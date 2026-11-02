@@ -18,7 +18,7 @@ from log_context import get_logger
 from models import ModelRecord, ModelRegistry, dsh_effort
 from onebot import OneBotConfig
 from proactive import DEFAULT_PROMPT, ProactiveSettings
-from story_models import StorySettings
+from story.models import StorySettings
 from video.video_resolver import VideoSettings
 
 log = get_logger("qqbot")

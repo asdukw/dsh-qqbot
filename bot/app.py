@@ -98,8 +98,8 @@ from stickers import (
     parse_tags,
     preview_jpeg,
 )
-from story_runtime import StoryRuntime
-from story_store import StoryStore
+from story.runtime import StoryRuntime
+from story.store import StoryStore
 from tasks import (
     TZ as TASK_TZ,
 )

@@ -10,17 +10,17 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from admin_story import story_data  # noqa: E402
 from commands import CommandRouter  # noqa: E402
 from content_policy import ContentPermission, adult_allowed, require_safe  # noqa: E402
 from llm import ChatResult  # noqa: E402
 from onebot import MessageEvent, OneBotError  # noqa: E402
+from panel.story import story_data  # noqa: E402
 from personas import PersonaStore  # noqa: E402
 from relationship_rules import Relationship  # noqa: E402
-from story_generation import StoryGenerator  # noqa: E402
-from story_models import (  # noqa: E402
+from story.generation import StoryGenerator  # noqa: E402
+from story.models import (  # noqa: E402
     Choice,
     Effect,
     RunState,
@@ -30,8 +30,8 @@ from story_models import (  # noqa: E402
     WorldBrief,
     advance,
 )
-from story_runtime import StoryRuntime  # noqa: E402
-from story_store import StoryStore  # noqa: E402
+from story.runtime import StoryRuntime  # noqa: E402
+from story.store import StoryStore  # noqa: E402
 
 from cards import CardRegistry, normalise  # noqa: E402
 
@@ -472,7 +472,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(self.menu(old['id'])['id'], menu['id'])
 
     async def test_admin_queue_validates_target_and_executes_settings(self):
-        from admin_story import queue_story
+        from panel.story import queue_story
         await self.story.enter(self.event())
         snapshot = self.snapshot()
         payload = {'kind': 'retry', 'data': {'run_id': snapshot['id'], 'revision': 0,

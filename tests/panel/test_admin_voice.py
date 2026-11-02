@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from admin_voice import (
+from panel.voice import (
     apply_probability_action,
     apply_voice_action,
     preview_audio,
@@ -148,7 +148,7 @@ class AdminVoiceTests(unittest.TestCase):
         old = os.environ.get("FISH_API_KEY")
         os.environ["FISH_API_KEY"] = "secret"
         try:
-            with patch("admin_voice.synthesize_fish", new=fake_fish):
+            with patch("panel.voice.synthesize_fish", new=fake_fish):
                 audio = preview_audio(self.config, {"provider": "fish", "voice": FISH_VOICE})
         finally:
             if old is None:
@@ -176,7 +176,7 @@ class AdminVoiceTests(unittest.TestCase):
             captured.update(text=text, **kwargs)
             return b"mp3"
 
-        with patch("admin_voice.synthesize", new=fake_edge):
+        with patch("panel.voice.synthesize", new=fake_edge):
             audio = preview_audio(self.config, {})
         self.assertEqual(audio, b"mp3")
         self.assertEqual(captured["voice"], "zh-CN-XiaoxiaoNeural")

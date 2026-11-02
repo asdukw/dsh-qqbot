@@ -13,7 +13,8 @@ from content_policy import SAFE_PROMPT, safe_text
 from llm import LLMClient, LLMError
 from pydantic import BaseModel, ValidationError
 from relationship_rules import Relationship
-from story_models import (
+
+from story.models import (
     RunState,
     SceneText,
     StoryDefinition,

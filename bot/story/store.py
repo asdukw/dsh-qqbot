@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from relationship_rules import Relationship
-from story_models import RunState, StoryDefinition, StorySettings
+
+from story.models import RunState, StoryDefinition, StorySettings
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS story_schema (version INTEGER NOT NULL);

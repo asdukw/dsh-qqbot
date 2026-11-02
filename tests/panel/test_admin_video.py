@@ -13,10 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from admin_ui import COOKIE, AdminHandler, issue_session  # noqa: E402
-from admin_video import handle_post, local_channel  # noqa: E402
+from panel.server import COOKIE, AdminHandler, issue_session  # noqa: E402
+from panel.video import handle_post, local_channel  # noqa: E402
 
 SECRET = 'private-cookie-sentinel=='
 
@@ -134,7 +134,7 @@ class AdminVideoTests(unittest.TestCase):
         self.assertEqual(response.status, 403)
         response.read()
         connection.close()
-        with patch('admin_video.save_credentials', side_effect=OSError(SECRET)):
+        with patch('panel.video.save_credentials', side_effect=OSError(SECRET)):
             self.assertEqual(self.request('POST', payload={'platform': 'bilibili', 'format': 'header', 'content': 'x=' + SECRET})[0], 400)
 
 

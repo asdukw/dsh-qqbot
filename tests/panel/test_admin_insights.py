@@ -8,10 +8,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-import admin_insights  # noqa: E402
-from admin_insights import TZ, fun_data, top_words  # noqa: E402
+import core.text  # noqa: E402
+import panel.insights  # noqa: E402
+from core.text import top_words
+from panel.insights import TZ, fun_data  # noqa: E402
 
 
 def fake_tagged(text: str) -> list[tuple[str, str]]:
@@ -20,12 +22,12 @@ def fake_tagged(text: str) -> list[tuple[str, str]]:
 
 class TopWordsTests(unittest.TestCase):
     def test_counts_messages_not_raw_occurrences(self) -> None:
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             words = top_words(["奶茶 奶茶 奶茶", "奶茶 好喝"])
         self.assertEqual(words[0], {"text": "奶茶", "count": 2})
 
     def test_excludes_member_names(self) -> None:
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             words = top_words(
                 ["小明 原神 原神", "小明 原神 好玩"], exclude=["小明"]
             )
@@ -34,12 +36,12 @@ class TopWordsTests(unittest.TestCase):
         self.assertNotIn("小明", counts)
 
     def test_drops_stopwords_and_filler(self) -> None:
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             words = top_words(["the 啊啊啊 hhh 哈哈哈哈 谢谢"], limit=20)
         self.assertEqual([word["text"] for word in words], ["谢谢"])
 
     def test_casefolds_latin_words(self) -> None:
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             words = top_words(["Django django DJANGO"])
         self.assertEqual(words, [{"text": "django", "count": 1}])
 
@@ -53,7 +55,7 @@ class TopWordsTests(unittest.TestCase):
                 ("部署", "vn"),
             ]
 
-        with patch.object(admin_insights, "_tagged_words", side_effect=tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=tagged):
             words = top_words(["ignored"])
         self.assertEqual({word["text"] for word in words}, {"原神", "部署"})
 
@@ -61,7 +63,7 @@ class TopWordsTests(unittest.TestCase):
         def tagged(_text: str) -> list[tuple[str, str]]:
             return [("cn", "eng"), ("vd", "eng"), ("ai", "eng"), ("bilibili", "eng")]
 
-        with patch.object(admin_insights, "_tagged_words", side_effect=tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=tagged):
             words = top_words(["ignored"])
         self.assertEqual({word["text"] for word in words}, {"ai", "bilibili"})
 
@@ -69,7 +71,7 @@ class TopWordsTests(unittest.TestCase):
         def tagged(_text: str) -> list[tuple[str, str]]:
             return [("看看", "v"), ("谢谢", "v"), ("道歉", "v"), ("部署", "vn")]
 
-        with patch.object(admin_insights, "_tagged_words", side_effect=tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=tagged):
             words = top_words(["ignored"])
         self.assertEqual({word["text"] for word in words}, {"道歉", "部署"})
 
@@ -77,7 +79,7 @@ class TopWordsTests(unittest.TestCase):
         texts = ["常见 独特", "常见 别的"] + [
             f"填充{index}" for index in range(18)
         ]
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             words = top_words(texts)
         self.assertEqual(words, [{"text": "常见", "count": 2}])
 
@@ -139,7 +141,7 @@ class FunSamplingTests(unittest.TestCase):
             captured["exclude"] = set(kwargs.get("exclude", ()))
             return []
 
-        with patch.object(admin_insights, "top_words", side_effect=fake_top_words):
+        with patch.object(panel.insights, "top_words", side_effect=fake_top_words):
             fun_data(
                 {"paths": {"database": str(self.db)}},
                 start=start_day,
@@ -167,7 +169,7 @@ class FunSamplingTests(unittest.TestCase):
         )
         self.conn.commit()
 
-        with patch.object(admin_insights, "_tagged_words", side_effect=fake_tagged):
+        with patch.object(core.text, "_tagged_words", side_effect=fake_tagged):
             payload = fun_data(
                 {"paths": {"database": str(self.db)}},
                 start=today,
