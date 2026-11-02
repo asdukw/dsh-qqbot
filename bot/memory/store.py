@@ -6,7 +6,11 @@ import asyncio
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo("Asia/Shanghai")
 
 _FTS_SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
@@ -79,15 +83,21 @@ def recall_terms(text: str, limit: int = 8) -> list[str]:
 
 
 def format_recall(rows: list[tuple[str, str, int]], max_chars: int = 600) -> str:
-    """Render recalled messages for the prompt."""
+    """Render recalled messages for the prompt, with local time and no duplicates."""
     lines: list[str] = []
+    seen: set[str] = set()
     used = 0
-    for role, content, _created in rows:
+    for role, content, created in rows:
+        normalized = " ".join(str(content).split())
+        if normalized in seen:
+            continue
+        seen.add(normalized)
         who = "你" if role == "assistant" else "对方"
-        text = " ".join(str(content).split())
-        if len(text) > 180:
-            text = text[:180] + "…"
-        line = f"- {who}: {text}"
+        text = normalized[:180] + "…" if len(normalized) > 180 else normalized
+        stamp = ""
+        if created and created > 0:
+            stamp = datetime.fromtimestamp(int(created), TZ).strftime("%m-%d %H:%M") + " "
+        line = f"- {stamp}{who}: {text}"
         if used + len(line) > max_chars:
             break
         lines.append(line)
@@ -176,18 +186,31 @@ class Memory:
             int(created_at if created_at is not None else time.time()),
         )
 
-    def _history_sync(self, conversation_id: str, limit: int, after_id: int = 0) -> list[dict[str, str]]:
+    def _history_window_sync(
+        self, conversation_id: str, limit: int, after_id: int = 0
+    ) -> tuple[list[dict[str, str]], int]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT role, content FROM messages WHERE conversation_id = ? AND id > ? "
+                "SELECT role, content, created_at FROM messages "
+                "WHERE conversation_id = ? AND id > ? "
                 "ORDER BY id DESC LIMIT ?",
                 (conversation_id, after_id, limit),
             ).fetchall()
         rows.reverse()
-        return [{"role": role, "content": content} for role, content in rows]
+        oldest = int(rows[0][2]) if rows else 0
+        return [{"role": role, "content": content} for role, content, _ in rows], oldest
+
+    async def history_window(
+        self, conversation_id: str, limit: int, *, after_id: int = 0
+    ) -> tuple[list[dict[str, str]], int]:
+        """History window plus the oldest message timestamp it contains."""
+        return await asyncio.to_thread(
+            self._history_window_sync, conversation_id, limit, after_id
+        )
 
     async def history(self, conversation_id: str, limit: int, *, after_id: int = 0) -> list[dict[str, str]]:
-        return await asyncio.to_thread(self._history_sync, conversation_id, limit, after_id)
+        items, _ = await self.history_window(conversation_id, limit, after_id=after_id)
+        return items
 
     def _caption_get_sync(self, digest: str) -> str:
         digest = str(digest or "").strip()
@@ -231,49 +254,80 @@ class Memory:
         )
 
     def _recall_sync(
-        self, conversation_id: str, query: str, limit: int, after_id: int = 0
+        self,
+        conversation_id: str,
+        query: str,
+        limit: int,
+        after_id: int = 0,
+        before_ts: int | None = None,
     ) -> list[tuple[str, str, int]]:
         # The trigram tokenizer only indexes 3-character sequences.
         terms = [term for term in recall_terms(query) if len(term) >= 3]
         if not terms:
-            return self._like_sync(conversation_id, query, limit, after_id)
+            return self._like_sync(conversation_id, query, limit, after_id, before_ts)
         match = " OR ".join(f'"{term}"' for term in terms)
+        sql = (
+            "SELECT m.role, m.content, m.created_at "
+            "FROM messages_fts f JOIN messages m ON m.id = f.rowid "
+            "WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.id > ?"
+        )
+        params: list[object] = [match, conversation_id, after_id]
+        if before_ts:
+            sql += " AND m.created_at < ?"
+            params.append(int(before_ts))
+        sql += " ORDER BY rank LIMIT ?"
+        params.append(limit)
         rows = None
         with self._lock:
             try:
-                rows = self._db.execute(
-                    "SELECT m.role, m.content, m.created_at "
-                    "FROM messages_fts f JOIN messages m ON m.id = f.rowid "
-                    "WHERE messages_fts MATCH ? AND m.conversation_id = ? AND m.id > ? "
-                    "ORDER BY rank LIMIT ?",
-                    (match, conversation_id, after_id, limit),
-                ).fetchall()
+                rows = self._db.execute(sql, params).fetchall()
             except sqlite3.OperationalError:
                 rows = None
         if rows is None:
-            return self._like_sync(conversation_id, query, limit, after_id)
+            return self._like_sync(conversation_id, query, limit, after_id, before_ts)
         return [(row[0], row[1], int(row[2])) for row in rows]
 
     def _like_sync(
-        self, conversation_id: str, query: str, limit: int, after_id: int = 0
+        self,
+        conversation_id: str,
+        query: str,
+        limit: int,
+        after_id: int = 0,
+        before_ts: int | None = None,
     ) -> list[tuple[str, str, int]]:
         needle = f"%{query.strip()[:40]}%"
         if needle == "%%":
             return []
+        sql = (
+            "SELECT role, content, created_at FROM messages "
+            "WHERE conversation_id = ? AND id > ? AND content LIKE ?"
+        )
+        params: list[object] = [conversation_id, after_id, needle]
+        if before_ts:
+            sql += " AND created_at < ?"
+            params.append(int(before_ts))
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(limit)
         with self._lock:
-            rows = self._db.execute(
-                "SELECT role, content, created_at FROM messages "
-                "WHERE conversation_id = ? AND id > ? AND content LIKE ? "
-                "ORDER BY id DESC LIMIT ?",
-                (conversation_id, after_id, needle, limit),
-            ).fetchall()
+            rows = self._db.execute(sql, params).fetchall()
         return [(row[0], row[1], int(row[2])) for row in rows]
 
     async def recall(
-        self, conversation_id: str, query: str, limit: int = 3, *, after_id: int = 0
+        self,
+        conversation_id: str,
+        query: str,
+        limit: int = 3,
+        *,
+        after_id: int = 0,
+        before_ts: int | None = None,
     ) -> list[tuple[str, str, int]]:
         return await asyncio.to_thread(
-            self._recall_sync, conversation_id, query, max(1, min(limit, 10)), after_id
+            self._recall_sync,
+            conversation_id,
+            query,
+            max(1, min(limit, 10)),
+            after_id,
+            before_ts,
         )
 
     def _count_sync(self, conversation_id: str) -> int:

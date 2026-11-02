@@ -155,7 +155,7 @@ class DshPlaceholderTests(unittest.TestCase):
             def turn_prompt(event, text, **kwargs):
                 return "用户: 这是啥", 0
 
-            async def recall(event, text):
+            async def recall(event, text, *, before_ts=None):
                 return ""
 
             async def send_reply(event, conversation_id, reply):

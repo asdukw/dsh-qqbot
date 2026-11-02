@@ -133,7 +133,11 @@ class ReplyCorrelationTests(unittest.IsolatedAsyncioTestCase):
         bot._touch_session = Mock()
         bot._sticker_hint = Mock(return_value="")
         bot._context_header = Mock(return_value="header")
-        bot.memory = SimpleNamespace(add=AsyncMock(), history=AsyncMock(return_value=[]))
+        bot.memory = SimpleNamespace(
+            add=AsyncMock(),
+            history=AsyncMock(return_value=[]),
+            history_window=AsyncMock(return_value=([], 0)),
+        )
         bot._card = SimpleNamespace(data={}, name="test", lorebook=SimpleNamespace(select=Mock(return_value=[])))
         persona = SimpleNamespace(card=bot._card, cutoff=0, epoch=0)
         bot._persona = Mock(return_value=persona)

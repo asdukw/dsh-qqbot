@@ -239,7 +239,7 @@ CardService 在随机 `127.0.0.1` 端口提供有凭证、有限请求体/并发
 
 - 语音：`bot/voice/voice.py` 调 edge-tts 生成 mp3，`record` 段以 base64 发送（NapCat 实测接受 mp3）；模型用 `[语音]` 标记，超长或合成失败退回文字，每会话 30 秒冷却。
 - 梗图：`bot/media/meme.py` 用 Pillow 把 `[梗图: 文字]` 画到一张收藏表情（或渐变底卡）上，再走图片消息发送；每会话 30 秒冷却。
-- 记忆：`memory.db` 增加 external-content FTS5（trigram，中文子串可用）和增删触发器；回复前用当前文本的 3-gram 检索同会话历史，取前 3 条注入 `[相关历史]`，短词回退 LIKE。
+- 记忆：`memory.db` 增加 external-content FTS5（trigram，中文子串可用）和增删触发器；回复前用当前文本的 3-gram 检索同会话历史，只取模型当前上下文之前的 3 条（DSH 为当前 session 开始前，thin-client 为已取出的 history 窗口之前），按内容去重后带 `MM-DD HH:MM` 时间注入 `[相关历史]`；短词回退 LIKE。
 
 ## 定时任务（`bot/tasks.py`）
 

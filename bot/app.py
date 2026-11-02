@@ -1390,7 +1390,9 @@ class Bot(PersonaRuntime):
         log.info("meme sent to %s (chars=%d)", key, len(text))
         return True
 
-    async def _recall_block(self, event: MessageEvent, text: str) -> str:
+    async def _recall_block(
+        self, event: MessageEvent, text: str, *, before_ts: int | None = None
+    ) -> str:
         """Related older messages from this conversation, for the prompt."""
         if len(text.strip()) < 3:
             return ""
@@ -1402,7 +1404,13 @@ class Bot(PersonaRuntime):
             return ""
         try:
             persona = self._persona(conversation_id)
-            rows = await self.memory.recall(conversation_id, text, limit=3, after_id=persona.cutoff)
+            rows = await self.memory.recall(
+                conversation_id,
+                text,
+                limit=3,
+                after_id=persona.cutoff,
+                before_ts=before_ts,
+            )
         except sqlite3.Error as exc:
             log.warning("memory recall failed: %s", exc)
             return ""
@@ -2379,7 +2387,13 @@ class Bot(PersonaRuntime):
         snapshot = self._turn_snapshot(event, text)
         image_urls = snapshot.images(self.config.bot.group_context_images)
         prompt, context_lines = self._turn_prompt(event, text, snapshot=snapshot)
-        prompt += await self._recall_block(event, text)
+        sessions = getattr(self, "sessions", None)
+        session_state = sessions.info(conversation_id) if sessions is not None else None
+        prompt += await self._recall_block(
+            event,
+            text,
+            before_ts=session_state.started_at if session_state is not None else None,
+        )
         prompt += self._opening_context(conversation_id)
         images: list[str] = []
         prepared: list[PreparedImage] = []
@@ -2505,8 +2519,11 @@ class Bot(PersonaRuntime):
             return
         card = persona.card
         data = card.data
-        history = await self.memory.history(conversation_id, self.config.bot.history_turns * 2,
-                                            after_id=persona.cutoff)
+        history, history_oldest = await self.memory.history_window(
+            conversation_id,
+            self.config.bot.history_turns * 2,
+            after_id=persona.cutoff,
+        )
         opening = self.personas.opening(conversation_id)
         if opening:
             history.insert(0, {"role": "assistant", "content": opening})
@@ -2526,7 +2543,7 @@ class Bot(PersonaRuntime):
         # Read the group buffer before _turn_prompt() drains it.
         image_urls = self._turn_images(event)
         turn_text, _ = self._turn_prompt(event, text)
-        turn_text += await self._recall_block(event, text)
+        turn_text += await self._recall_block(event, text, before_ts=history_oldest)
         messages = build_messages(
             data=data,
             history=history,
