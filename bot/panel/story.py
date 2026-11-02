@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from personas import target_of
+from cards.personas import target_of
 from story.models import StorySettings
 from story.store import StoryStore
 

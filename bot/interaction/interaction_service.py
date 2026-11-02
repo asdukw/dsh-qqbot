@@ -14,13 +14,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from content_policy import require_safe
-from group_context import GroupLine
-from meme import extract_meme_marker
+from media.meme import extract_meme_marker
+from media.stickers import extract_sticker_marker
 from onebot import OneBotRejected
 from schedule import extract_schedule, render_schedule
-from stickers import extract_sticker_marker
 from tasks import extract_task_management, extract_task_marker
-from voice import extract_voice_marker
+from voice.voice import extract_voice_marker
+
+from interaction.group_context import GroupLine
 
 MAX_ACTIONS = 6
 MAX_TEXT_ACTIONS = 3

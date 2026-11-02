@@ -13,14 +13,14 @@ import time
 from dataclasses import asdict
 from typing import Any
 
-from voice import (
+from voice.voice import (
     DEFAULT_VOICE,
     VoiceError,
     synthesize,
     synthesize_fish,
     synthesize_stepfun,
 )
-from voice_catalog import (
+from voice.voice_catalog import (
     PROVIDER_LABELS,
     catalog,
     display_name,
@@ -30,7 +30,7 @@ from voice_catalog import (
     validate_provider,
     validate_voice_id,
 )
-from voice_settings import (
+from voice.voice_settings import (
     ProbabilityStore,
     VoiceSelection,
     VoiceStore,

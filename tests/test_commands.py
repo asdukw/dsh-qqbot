@@ -14,15 +14,14 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
+from cards.cards import CardRegistry, normalise  # noqa: E402
+from cards.personas import PersonaStore  # noqa: E402
 from commands import (  # noqa: E402
     CommandRouter,
     strip_leading_mention,
     strip_message_markers,
 )
 from models import ModelRegistry  # noqa: E402
-from personas import PersonaStore  # noqa: E402
-
-from cards import CardRegistry, normalise  # noqa: E402
 
 
 def card_payload(name: str, **data) -> dict:
@@ -323,7 +322,7 @@ class CommandRouterTests(unittest.TestCase):
         self.assertIn("阿杜", self.bot.sent[-1])
 
     def test_sticker_add_and_list(self) -> None:
-        from stickers import StickerStore
+        from media.stickers import StickerStore
 
         root = Path(self.tmp.name)
         self.bot.stickers = StickerStore(root / "stickers.db", root / "sticker-files")

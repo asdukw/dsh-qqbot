@@ -9,9 +9,9 @@ import unittest
 import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from cards import CharacterCard, Lorebook, normalise  # noqa: E402
+from cards.cards import CharacterCard, Lorebook, normalise  # noqa: E402
 
 
 def chunk(kind: bytes, data: bytes) -> bytes:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
-from memory import Memory  # noqa: E402
+from memory.store import Memory  # noqa: E402
 from usage import UsageStore, conversation_label  # noqa: E402
 
 

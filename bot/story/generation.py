@@ -10,9 +10,9 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from content_policy import SAFE_PROMPT, safe_text
+from interaction.relationship_rules import Relationship
 from llm import LLMClient, LLMError
 from pydantic import BaseModel, ValidationError
-from relationship_rules import Relationship
 
 from story.models import (
     RunState,

@@ -22,7 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from voice_catalog import validate_connection, validate_name, validate_provider, validate_voice_id
+from voice.voice_catalog import (
+    validate_connection,
+    validate_name,
+    validate_provider,
+    validate_voice_id,
+)
 
 DEFAULT_STATE_FILE = "/var/lib/qqbot/voice-state.json"
 DEFAULT_PROBABILITY_FILE = "/var/lib/qqbot/voice-probability.json"

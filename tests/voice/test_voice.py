@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
 import app  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
-from voice import (  # noqa: E402
+from voice.voice import (  # noqa: E402
     MAX_CHARS,
     VoiceError,
     extract_voice_marker,
@@ -79,7 +79,7 @@ class FishSynthTests(unittest.TestCase):
             )
 
     def test_posts_expected_payload(self) -> None:
-        import voice
+        import voice.voice as voice
 
         captured = {}
 
@@ -126,7 +126,7 @@ class FishSynthTests(unittest.TestCase):
 
 class StepFunSynthTests(unittest.TestCase):
     def _run(self, **kwargs):
-        import voice
+        import voice.voice as voice
 
         captured = {}
         original = voice.httpx.AsyncClient

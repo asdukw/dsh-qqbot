@@ -7,8 +7,8 @@ import json
 import re
 from typing import Literal
 
+from interaction.relationship_rules import Relationship, StrictModel
 from pydantic import Field, field_validator, model_validator
-from relationship_rules import Relationship, StrictModel
 
 ID = r'^[a-z][a-z0-9_]{0,39}$'
 

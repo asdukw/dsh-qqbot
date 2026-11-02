@@ -7,10 +7,10 @@ import json
 import time
 from typing import Any
 
+from cards.personas import target_of
 from content_policy import require_safe
+from interaction.relationship_rules import Relationship
 from onebot import OneBotError, OneBotRejected
-from personas import target_of
-from relationship_rules import Relationship
 
 from story.generation import StoryGenerator
 from story.models import Choice, RunState, StoryDefinition, StorySettings, advance, available

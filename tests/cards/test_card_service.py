@@ -11,13 +11,12 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from card_fetch import RemoteCardContent  # noqa: E402
-from card_service import CardService  # noqa: E402
-from personas import PersonaStore  # noqa: E402
-
-from cards import CardRegistry, normalise  # noqa: E402
+from cards.card_service import CardService  # noqa: E402
+from cards.cards import CardRegistry, normalise  # noqa: E402
+from cards.fetch import RemoteCardContent  # noqa: E402
+from cards.personas import PersonaStore  # noqa: E402
 
 CARD_BYTES = json.dumps({'spec': 'chara_card_v3', 'data': {
     'name': 'Library friend', 'description': 'A kind librarian', 'first_mes': 'Hello',
@@ -50,13 +49,13 @@ class CardServiceTests(unittest.IsolatedAsyncioTestCase):
     async def discover(self, lease, count=1):
         async def fetch(url, **kwargs):
             return RemoteCardContent(CARD_BYTES, url, 'application/json')
-        with patch('card_service.fetch_public_card_content', side_effect=fetch):
+        with patch('cards.card_service.fetch_public_card_content', side_effect=fetch):
             return await self.service.call(lease.nonce, lease.session, 'sources', {
                 'query': 'librarian', 'sources': [{'url': f'https://cards.example/{i}.json'} for i in range(count)],
             })
 
     async def install(self, lease, candidate):
-        with patch('card_service.fetch_public_card_content', new_callable=AsyncMock,
+        with patch('cards.card_service.fetch_public_card_content', new_callable=AsyncMock,
                    return_value=RemoteCardContent(CARD_BYTES, 'https://cdn.example/card.json', 'application/json')):
             return await self.service.call(lease.nonce, lease.session, 'install', {'candidate_id': candidate})
 
@@ -149,7 +148,7 @@ class CardServiceTests(unittest.IsolatedAsyncioTestCase):
         async def delayed(url):
             self.service.revoke(lease)
             return RemoteCardContent(CARD_BYTES, url, 'application/json')
-        with patch('card_service.fetch_public_card_content', side_effect=delayed):
+        with patch('cards.card_service.fetch_public_card_content', side_effect=delayed):
             with self.assertRaises(ValueError):
                 await self.service.install(lease, result['candidates'][0]['candidate_id'])
         self.assertEqual(self.cards.count(), 1)
@@ -157,7 +156,7 @@ class CardServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_html_discovers_only_actual_download_link_not_guessed_api(self):
         lease = self.lease()
         html = b'<html><a href="/download/card.json">Download JSON</a><img src="avatar.png"></html>'
-        with patch('card_service.fetch_public_card_content', new_callable=AsyncMock,
+        with patch('cards.card_service.fetch_public_card_content', new_callable=AsyncMock,
                    return_value=RemoteCardContent(html, 'https://cards.example/character/name', 'text/html')):
             results = await self.service.discover(lease, {'sources': [{'url': 'https://cards.example/character/name'}]})
         self.assertEqual(len(results['candidates']), 1)
@@ -235,7 +234,7 @@ class CardServiceTests(unittest.IsolatedAsyncioTestCase):
         async def expired(url):
             self.service.candidates[candidate].expires = time.monotonic() - 1
             return RemoteCardContent(CARD_BYTES, url, 'application/json')
-        with patch('card_service.fetch_public_card_content', side_effect=expired):
+        with patch('cards.card_service.fetch_public_card_content', side_effect=expired):
             with self.assertRaises(ValueError):
                 await self.service.install(lease, candidate)
         self.assertEqual(self.cards.count(), 1)

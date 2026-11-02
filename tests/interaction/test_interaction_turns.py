@@ -9,10 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
 from dsh_client import DSHClient, DSHConfig, DSHTurn  # noqa: E402
-from group_context import GroupContextBuffer  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
 from onebot import MessageEvent, OneBotError, OneBotRejected  # noqa: E402
 from proactive import ProactivePolicy  # noqa: E402
@@ -279,7 +279,7 @@ class InteractionTurnTests(unittest.IsolatedAsyncioTestCase):
         bot._touch_session.assert_called_once_with('group:42')
 
     def test_plugin_is_registered_and_installed(self):
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         destination = '/opt/qqbot/dsh/plugins/interaction-tools.mjs'
         self.assertIn(destination, (root / 'dsh/qqbot.cordis.patch.yml').read_text())
         self.assertIn(destination, (root / 'deploy/install-bot.sh').read_text())

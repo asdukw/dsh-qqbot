@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from memory import Memory, format_recall, recall_terms  # noqa: E402
+from memory.store import Memory, format_recall, recall_terms  # noqa: E402
 
 
 class RecallTests(unittest.TestCase):

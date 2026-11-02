@@ -13,13 +13,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
 
 @unittest.skipUnless(shutil.which('node'), 'Node is required for native plugin checks')
 class InteractionPluginTests(unittest.TestCase):
     def test_parallel_calls_queue_and_uncertain_errors_freeze(self):
-        plugin = (Path(__file__).resolve().parents[1] / 'dsh/interaction-tools.mjs').as_uri()
+        plugin = (Path(__file__).resolve().parents[2] / 'dsh/interaction-tools.mjs').as_uri()
         script = r'''
 import assert from 'node:assert/strict'
 import http from 'node:http'
@@ -81,9 +81,9 @@ class InteractionReceiptFaultTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_plugin_real_bridge_lost_receipts_and_final_arbitration(self):
         from dsh_client import _raw_turn
 
-        from tests.test_interaction_turns import InteractionTurnTests
+        from tests.interaction.test_interaction_turns import InteractionTurnTests
 
-        plugin = (Path(__file__).resolve().parents[1] / 'dsh/interaction-tools.mjs').as_uri()
+        plugin = (Path(__file__).resolve().parents[2] / 'dsh/interaction-tools.mjs').as_uri()
         fixture = InteractionTurnTests()
         await fixture.asyncSetUp()
         try:

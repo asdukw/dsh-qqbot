@@ -36,17 +36,17 @@
 - [x] 5.1 新建 `bot/story/`，移入 4 个 `story_*.py` 并加 `__init__.py`，更新 `main`/`app`/`panel`/`commands` 的导入；验证方式：`tests/test_story.py`、`tests/test_story_generation.py` 通过，ruff/pyright 零错误。
 - [x] 5.2 新建 `bot/panel/`，移入 5 个 `admin_*.py`，并把 `admin_ui.py` 改成转发到 `panel.server` 的 shim；验证方式：`python bot/admin_ui.py --config ... --help` 正常，`tests/test_admin_ui.py`、`tests/test_admin_insights.py`、`tests/test_admin_video.py`、`tests/test_admin_voice.py` 通过。
 - [x] 5.3 把 story/admin 测试移入 `tests/story/`、`tests/panel/` 并补 `__init__.py`；验证方式：全量 discover 数量不减少。
-- [ ] 5.4 部署并验证管理面板：`verify-qqbot.sh` 的 admin bundle、`/api/overview`、`/api/system` 检查全 PASS；验证方式：部署输出全 `[PASS]`，面板 API 仍返回 401 而非 404。
+- [x] 5.4 部署并验证管理面板：`verify-qqbot.sh` 的 admin bundle、`/api/overview`、`/api/system` 检查全 PASS；验证方式：部署输出全 `[PASS]`，面板 API 仍返回 401 而非 404。
 
 ## 6. cards / memory / voice / interaction / media
 
-- [ ] 6.1 新建 `bot/cards/`，移入 `cards.py`、`card_service.py`、`personas.py`、`persona_runtime.py` 和卡片侧 `fetch.py`；验证方式：`tests/test_cards.py`、`tests/test_card_registry.py`、`tests/test_card_service.py`、`tests/test_personas.py`、`tests/test_card_fetch.py` 通过。
-- [ ] 6.2 新建 `bot/memory/`，把 `memory.py` 改为 `memory/store.py`、`memory_archive.py` 改为 `memory/archive.py`，`__init__.py` 显式 re-export；验证方式：`tests/test_memory_archive.py`、`tests/test_memory_recall.py`、`tests/test_memory_archive_plugin.py` 通过。
-- [ ] 6.3 新建 `bot/voice/`，移入 `voice.py`、`voice_settings.py`、`voice_catalog.py`；验证方式：`tests/test_voice.py`、`tests/test_voice_settings.py` 通过。
-- [ ] 6.4 新建 `bot/interaction/`，移入 `interaction_service.py`、`relationship_rules.py`、`group_context.py`；验证方式：`tests/test_interactions.py`、`tests/test_interaction_turns.py`、`tests/test_interaction_plugin.py` 通过。
-- [ ] 6.5 新建 `bot/media/`，移入 `stickers.py`、`images.py`、`meme.py`；验证方式：`tests/test_stickers.py`、`tests/test_images.py`、`tests/test_group_images.py`、`tests/test_meme.py` 通过。
-- [ ] 6.6 把上述测试按包移入 `tests/` 对应目录并补 `__init__.py`；验证方式：`python -m unittest discover -s tests` 全量通过，测试数量与基线差异可解释（新增 1.2 的边界测试）。
-- [ ] 6.7 检查依赖方向并跑全量门禁；验证方式：`tests/test_import_boundaries.py` 通过，ruff/pyright 零错误。
+- [x] 6.1 新建 `bot/cards/`，移入 `cards.py`、`card_service.py`、`personas.py`、`persona_runtime.py` 和卡片侧 `fetch.py`；验证方式：`tests/test_cards.py`、`tests/test_card_registry.py`、`tests/test_card_service.py`、`tests/test_personas.py`、`tests/test_card_fetch.py` 通过。
+- [x] 6.2 新建 `bot/memory/`，把 `memory.py` 改为 `memory/store.py`、`memory_archive.py` 改为 `memory/archive.py`，`__init__.py` 显式 re-export；验证方式：`tests/test_memory_archive.py`、`tests/test_memory_recall.py`、`tests/test_memory_archive_plugin.py` 通过。
+- [x] 6.3 新建 `bot/voice/`，移入 `voice.py`、`voice_settings.py`、`voice_catalog.py`；验证方式：`tests/test_voice.py`、`tests/test_voice_settings.py` 通过。
+- [x] 6.4 新建 `bot/interaction/`，移入 `interaction_service.py`、`relationship_rules.py`、`group_context.py`；验证方式：`tests/test_interactions.py`、`tests/test_interaction_turns.py`、`tests/test_interaction_plugin.py` 通过。
+- [x] 6.5 新建 `bot/media/`，移入 `stickers.py`、`images.py`、`meme.py`；验证方式：`tests/test_stickers.py`、`tests/test_images.py`、`tests/test_group_images.py`、`tests/test_meme.py` 通过。
+- [x] 6.6 把上述测试按包移入 `tests/` 对应目录并补 `__init__.py`；验证方式：`python -m unittest discover -s tests` 全量通过，测试数量与基线差异可解释（新增 1.2 的边界测试）。
+- [x] 6.7 检查依赖方向并跑全量门禁；验证方式：`tests/test_import_boundaries.py` 通过，ruff/pyright 零错误。
 
 ## 7. 外围目录与文档
 
@@ -76,3 +76,5 @@
 - 2026-11-02 迁移中发现并修复：函数内缩进懒导入（`video_http`、`video_resolver`、`video_worker`）漏改、worker 启动路径被字符串替换误改、跨测试模块导入（`test_interaction_turns`、`test_story`）需改为 `tests.*`。
 - 2026-11-02 部署 4.5：`a521d03` 部署成功；`verify-qqbot.sh` 全部 `[PASS]`（含 readyz、面板 bundle、两个 401）；生产上 `VideoService` 导入、`start()` 与 `backend.resolve()` 入队冒烟返回 `ok PROD_SMOKE`，`journalctl` 无 `ImportError`/`ModuleNotFoundError`。
 - 2026-11-02 story/panel：`bot/story/`（models/runtime/store/generation）与 `bot/panel/`（server/insights/story/video/voice）成包，`admin_ui.py` 变为转发 `panel.server` 的 shim；7 个测试迁入 `tests/story/`、`tests/panel/`。边界测试发现 `daily -> panel` 反向依赖，将 `top_words` 下沉到 `bot/core/text.py`。全量 749 tests OK，ruff/pyright 0；两个入口 `--help` 退出码 0。
+- 2026-11-02 部署 5.4：`e735fd6`；首次 verify 因服务重启未监听返回 000，等待 8 秒后全部 `[PASS]`（readyz、bundle、两个 401），日志无 import 错误。
+- 2026-11-02 cards/memory/voice/interaction/media：五组成包并迁移 18 个测试；`memory/__init__.py` 显式 re-export，`memory.py`/`memory_archive.py` 改为 `memory/store.py`/`memory/archive.py`。批量改写时误伤了 `memory.db`、`cards.db`、`stickers.db` 等文件名字符串与测试仓库根路径，已逐项修正。全量 749 tests OK（基线 747 + 2 个边界测试），ruff/pyright 0，两个入口 `--help` 正常。

@@ -12,13 +12,14 @@ from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
+from cards.cards import CardRegistry, normalise  # noqa: E402
+from cards.personas import PersonaStore  # noqa: E402
 from commands import CommandRouter  # noqa: E402
 from content_policy import ContentPermission, adult_allowed, require_safe  # noqa: E402
+from interaction.relationship_rules import Relationship  # noqa: E402
 from llm import ChatResult  # noqa: E402
 from onebot import MessageEvent, OneBotError  # noqa: E402
 from panel.story import story_data  # noqa: E402
-from personas import PersonaStore  # noqa: E402
-from relationship_rules import Relationship  # noqa: E402
 from story.generation import StoryGenerator  # noqa: E402
 from story.models import (  # noqa: E402
     Choice,
@@ -32,8 +33,6 @@ from story.models import (  # noqa: E402
 )
 from story.runtime import StoryRuntime  # noqa: E402
 from story.store import StoryStore  # noqa: E402
-
-from cards import CardRegistry, normalise  # noqa: E402
 
 
 def definition() -> StoryDefinition:

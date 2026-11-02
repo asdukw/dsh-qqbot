@@ -11,9 +11,10 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from card_fetch import (  # noqa: E402
+from cards.cards import MAX_CARD_METADATA, CardError, CharacterCard  # noqa: E402
+from cards.fetch import (  # noqa: E402
     CardFetchError,
     _decode_data_uri,
     _resolve_public,
@@ -21,8 +22,7 @@ from card_fetch import (  # noqa: E402
     public_url,
 )
 
-from cards import MAX_CARD_METADATA, CardError, CharacterCard  # noqa: E402
-from tests.test_cards import b64, chunk, make_png  # noqa: E402
+from tests.cards.test_cards import b64, chunk, make_png  # noqa: E402
 
 
 class PublicFetchTests(unittest.IsolatedAsyncioTestCase):
@@ -116,7 +116,7 @@ class PublicFetchTests(unittest.IsolatedAsyncioTestCase):
                 public_url(url)
 
     def test_data_uri_is_bounded_before_decoding(self):
-        with patch('card_fetch.MAX_CARD_BYTES', 3), patch('core.http.base64.b64decode') as decode:
+        with patch('cards.fetch.MAX_CARD_BYTES', 3), patch('core.http.base64.b64decode') as decode:
             with self.assertRaises(CardFetchError):
                 _decode_data_uri('data:image/png;base64,' + 'A' * 8)
             decode.assert_not_called()

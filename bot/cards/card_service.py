@@ -13,15 +13,14 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from card_fetch import (
+from cards.cards import CardError, CharacterCard
+from cards.fetch import (
     MAX_PAGE_BYTES,
     CardFetchError,
     fetch_public_card_content,
     public_url,
 )
-from personas import target_of
-
-from cards import CardError, CharacterCard
+from cards.personas import target_of
 
 LEASE_SECONDS = 180
 CANDIDATE_SECONDS = 600

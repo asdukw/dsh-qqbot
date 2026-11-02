@@ -13,7 +13,9 @@ import time
 import tomllib
 
 from app import run_ws
-from card_fetch import CardFetchError, fetch_card_bytes_sync
+from cards.cards import CardError, CardRecord, CardRegistry
+from cards.fetch import CardFetchError, fetch_card_bytes_sync
+from cards.personas import PersonaStore
 from config import (
     AppConfig,
     build_dsh_system_prompt,
@@ -30,9 +32,6 @@ from dsh_client import DSHError
 from llm import LLMError
 from models import EDITABLE, ModelRegistry, parse_key
 from onebot import MessageEvent, OneBotError, OneBotWSClient
-from personas import PersonaStore
-
-from cards import CardError, CardRecord, CardRegistry
 
 
 async def check_llm(config: AppConfig) -> int:

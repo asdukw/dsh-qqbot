@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
-from group_context import GroupContextBuffer  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
 from onebot import MessageParser  # noqa: E402
 

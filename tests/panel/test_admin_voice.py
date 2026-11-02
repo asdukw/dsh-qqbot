@@ -16,7 +16,7 @@ from panel.voice import (
     preview_audio,
     voice_data,
 )  # noqa: E402
-from voice_settings import VoiceSettingsError  # noqa: E402
+from voice.voice_settings import VoiceSettingsError  # noqa: E402
 
 FISH_VOICE = "8e80c3dcdf894213a10b48e9b08ad8c6"
 

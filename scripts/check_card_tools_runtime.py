@@ -18,12 +18,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
 
-from card_fetch import RemoteCardContent  # noqa: E402
-from card_service import CardService  # noqa: E402
+from cards.card_service import CardService  # noqa: E402
+from cards.cards import CardRegistry, normalise  # noqa: E402
+from cards.fetch import RemoteCardContent  # noqa: E402
+from cards.personas import PersonaStore  # noqa: E402
 from deepseek_harness import DeepSeekHarness  # pyright: ignore[reportMissingImports]  # noqa: E402
-from personas import PersonaStore  # noqa: E402
-
-from cards import CardRegistry, normalise  # noqa: E402
 
 REQUESTS: list[dict] = []
 PHASE = 'search'
@@ -134,7 +133,7 @@ return {sources:[{url:'https://cards.example/card.json',title:'Librarian'}],trun
             )
             event = SimpleNamespace(user_id=1, message_type='private', message_id=1)
             try:
-                with patch('card_service.fetch_public_card_content', side_effect=fetch):
+                with patch('cards.card_service.fetch_public_card_content', side_effect=fetch):
                     for phase, text in [('search', '找一张友善图书管理员角色卡并下载'), ('choose', '下载第 1 张'), ('switch', '切换到刚安装的角色')]:
                         PHASE = phase
                         lease = service.open(event, 'private:1', 'card-session', text, personas.effective('private:1').token)

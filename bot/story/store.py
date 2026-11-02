@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from relationship_rules import Relationship
+from interaction.relationship_rules import Relationship
 
 from story.models import RunState, StoryDefinition, StorySettings
 
@@ -183,7 +183,7 @@ class StoryStore:
         return result
 
     def relation(self, conversation: str, character: str, user: str) -> dict:
-        from personas import target_of
+        from cards.personas import target_of
         scope, chat_id = target_of(conversation)
         if not user.isascii() or not user.isdigit() or int(user) <= 0 or (scope == 'private' and str(chat_id) != user):
             raise ValueError('invalid relationship owner')

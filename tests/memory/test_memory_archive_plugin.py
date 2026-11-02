@@ -15,7 +15,7 @@ class MemoryArchivePluginTests(unittest.TestCase):
 
         假的 ctx 故意不提供 `on`，插件若再加常驻注入会在 apply 时直接抛错。
         """
-        plugin = (Path(__file__).resolve().parents[1] / 'dsh/memory-archive.mjs').as_uri()
+        plugin = (Path(__file__).resolve().parents[2] / 'dsh/memory-archive.mjs').as_uri()
         script = r'''
 import assert from 'node:assert/strict'
 import { apply, inject } from PLUGIN

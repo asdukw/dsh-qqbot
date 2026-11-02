@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
 from main import AppConfig, Bot  # noqa: E402
-from voice_catalog import catalog, provider_defaults, validate_voice_id  # noqa: E402
-from voice_settings import (  # noqa: E402
+from voice.voice_catalog import catalog, provider_defaults, validate_voice_id  # noqa: E402
+from voice.voice_settings import (  # noqa: E402
     ProbabilityStore,
     VoiceSelection,
     VoiceSettingsError,

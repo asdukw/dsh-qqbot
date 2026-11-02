@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
 from conversations import ConversationStore  # noqa: E402
-from group_context import GroupContextBuffer, GroupLine, format_group_turn  # noqa: E402
+from interaction.group_context import GroupContextBuffer, GroupLine, format_group_turn  # noqa: E402
 
 
 class ConversationStoreTests(unittest.TestCase):
@@ -96,7 +96,7 @@ class TargetSnapshotTests(unittest.TestCase):
         self.assertIsNot(buffer.peek(1)[0], captured[0])
 
     def test_targets_and_images_are_only_visible_budgeted_lines(self):
-        from group_context import TurnSnapshot, visible_lines
+        from interaction.group_context import TurnSnapshot, visible_lines
         lines = (GroupLine('old', 'x' * 100, ('old.png',), 1, 101),
                  GroupLine('new', 'short', ('new.png',), 2, 102),
                  GroupLine('poke', 'synthetic', (), 3))

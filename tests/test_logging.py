@@ -22,13 +22,13 @@ from websockets.uri import parse_uri
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
 from dsh_client import DSHClient, DSHConfig, DSHError  # noqa: E402
-from group_context import GroupContextBuffer  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from llm import LLMClient, LLMConfig, LLMError  # noqa: E402
 from log_context import get_logger, request_context  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
+from media.stickers import StickerError, download_image  # noqa: E402
 from onebot import MessageEvent, OneBotConfig, OneBotError, OneBotWSClient  # noqa: E402
-from stickers import StickerError, download_image  # noqa: E402
-from voice import VoiceError, synthesize_fish, synthesize_stepfun  # noqa: E402
+from voice.voice import VoiceError, synthesize_fish, synthesize_stepfun  # noqa: E402
 
 SECRET = "private-credential-sentinel"
 URL = f"https://user:{SECRET}@example.invalid/image?token={SECRET}#fragment"
@@ -359,7 +359,7 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_sticker_download_errors_do_not_echo_url(self) -> None:
         for failure in (httpx.Response(403), httpx.ConnectError(f"failed {URL}")):
-            with patch("stickers.httpx.AsyncClient") as client:
+            with patch("media.stickers.httpx.AsyncClient") as client:
                 client.return_value.__aenter__.return_value.get = (
                     AsyncMock(side_effect=failure) if isinstance(failure, Exception) else AsyncMock(return_value=failure)
                 )
@@ -388,7 +388,7 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"TEST_TTS_KEY": "fake-key"}):
             for synth, kwargs in ((synthesize_fish, {"reference_id": "fake"}), (synthesize_stepfun, {"voice": "fake"})):
                 for failure in (httpx.Response(401, text=SECRET), httpx.ConnectError(URL)):
-                    with patch("voice.httpx.AsyncClient") as client:
+                    with patch("voice.voice.httpx.AsyncClient") as client:
                         client.return_value.__aenter__.return_value.post = (
                             AsyncMock(side_effect=failure) if isinstance(failure, Exception) else AsyncMock(return_value=failure)
                         )

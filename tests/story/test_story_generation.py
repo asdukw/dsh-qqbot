@@ -12,9 +12,9 @@ from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
+from interaction.relationship_rules import Relationship  # noqa: E402
 from llm import ChatResult  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
-from relationship_rules import Relationship  # noqa: E402
 from story.generation import (  # noqa: E402
     GenerationError,
     StoryGenerator,

@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from stickers import (  # noqa: E402
+from media.stickers import (  # noqa: E402
     StickerBlocked,
     StickerError,
     StickerStore,

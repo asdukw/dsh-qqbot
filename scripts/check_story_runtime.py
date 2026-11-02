@@ -23,10 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bot'))
 sys.path.insert(0, str(ROOT / 'tests'))
 
+from cards.cards import CardRegistry  # noqa: E402
 from models import ModelRegistry  # noqa: E402
 from test_story import card, definition  # pyright: ignore[reportMissingImports]  # noqa: E402
-
-from cards import CardRegistry  # noqa: E402
 
 REQUESTS: list[dict] = []
 

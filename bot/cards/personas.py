@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cards import CardRecord, CardRegistry, CharacterCard
+from cards.cards import CardRecord, CardRegistry, CharacterCard
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS persona_bindings (

@@ -24,8 +24,8 @@ sys.path.insert(0, str(ROOT / 'bot'))
 
 from deepseek_harness import DeepSeekHarness  # pyright: ignore[reportMissingImports]  # noqa: E402
 from dsh_client import DSHClient, DSHConfig, DSHTurn  # noqa: E402
-from group_context import GroupLine, render_line  # noqa: E402
-from interaction_service import InteractionService  # noqa: E402
+from interaction.group_context import GroupLine, render_line  # noqa: E402
+from interaction.interaction_service import InteractionService  # noqa: E402
 from onebot import OneBotConfig, OneBotWSClient  # noqa: E402
 
 TOOLS = {'reply_to_others', 'mention_others', 'react_to_others'}

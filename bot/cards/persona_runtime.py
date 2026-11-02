@@ -13,10 +13,10 @@ from content_policy import require_safe, safe_text
 from dsh_client import DSHError
 from log_context import get_logger
 from onebot import MessageEvent, OneBotError, OneBotRejected
-from personas import Persona, target_of
 from prompt import build_system_prompt, substitute
 
-from cards import CardRecord, CharacterCard
+from cards.cards import CardRecord, CharacterCard
+from cards.personas import Persona, target_of
 
 log = get_logger(__name__)
 TZ = ZoneInfo('Asia/Shanghai')

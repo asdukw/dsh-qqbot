@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-import meme  # noqa: E402
+import media.meme as meme  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
-from meme import extract_meme_marker, render_meme  # noqa: E402
+from media.meme import extract_meme_marker, render_meme  # noqa: E402
 
 
 class MemeMarkerTests(unittest.TestCase):

@@ -9,10 +9,10 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from group_context import GroupLine  # noqa: E402
-from interaction_service import MAX_REQUESTS, InteractionService  # noqa: E402
+from interaction.group_context import GroupLine  # noqa: E402
+from interaction.interaction_service import MAX_REQUESTS, InteractionService  # noqa: E402
 from onebot import MessageEvent, OneBotError, OneBotRejected  # noqa: E402
 
 
@@ -193,7 +193,7 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.lease.has_confirmed)
 
     async def test_oversize_text_is_rejected_before_control_parsers(self):
-        with patch('interaction_service._reject_markers') as parse:
+        with patch('interaction.interaction_service._reject_markers') as parse:
             with self.assertRaisesRegex(ValueError, 'shorten'):
                 await self.call({'message_id': '101', 'text': '[定时' + ' ' * 8000 + 'x'})
         parse.assert_not_called()
@@ -351,7 +351,7 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
                 cancelled.set()
 
         self.sender.side_effect = send
-        with patch('interaction_service.TEXT_TIMEOUT', 0.01):
+        with patch('interaction.interaction_service.TEXT_TIMEOUT', 0.01):
             result = await self.call({'message_id': '101', 'text': 'timeout'})
         self.assertEqual(result['status'], 'unknown')
         self.assertTrue(cancelled.is_set())
@@ -667,7 +667,7 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
                 cancelled.set()
 
         self.sender.side_effect = send
-        with patch('interaction_service.REQUEST_TIMEOUT', 0.5):
+        with patch('interaction.interaction_service.REQUEST_TIMEOUT', 0.5):
             status, result = await self.request()
         self.assertEqual(status, 200)
         self.assertEqual(result['status'], 'unknown')
@@ -676,10 +676,10 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.lease.has_unknown)
 
     async def test_open_enforces_total_lease_bound(self):
-        with patch('interaction_service.MAX_LEASES', 1), self.assertRaises(ValueError):
+        with patch('interaction.interaction_service.MAX_LEASES', 1), self.assertRaises(ValueError):
             self.service.open(event(), 'group:42', 'overflow', targets())
         self.service.revoke(self.lease)
-        with patch('interaction_service.MAX_LEASES', 1):
+        with patch('interaction.interaction_service.MAX_LEASES', 1):
             self.service.open(event(), 'group:42', 'replacement', targets())
 
 

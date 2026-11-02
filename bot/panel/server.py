@@ -58,6 +58,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from approvals import ApprovalRecord, ApprovalStore
+from media.stickers import StickerStore
 from models import (
     BUILTIN_PROVIDERS,
     PROVIDER_PRESETS,
@@ -66,7 +67,6 @@ from models import (
     ProviderRecord,
 )
 from sessions import SessionStore
-from stickers import StickerStore
 from transport_health import transport_health
 from usage import conversation_label
 

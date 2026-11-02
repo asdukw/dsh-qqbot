@@ -11,12 +11,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from group_context import GroupContextBuffer  # noqa: E402
-from images import ImageStore  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
-from memory import Memory  # noqa: E402
+from media.images import ImageStore  # noqa: E402
+from memory.store import Memory  # noqa: E402
 from onebot import MessageEvent  # noqa: E402
 
 PNG = base64.b64decode(

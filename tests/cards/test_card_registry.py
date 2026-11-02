@@ -11,9 +11,9 @@ import unittest
 import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-from cards import CardError, CardRegistry, normalise  # noqa: E402
+from cards.cards import CardError, CardRegistry, normalise  # noqa: E402
 
 
 def payload(name: str, **data) -> dict:
@@ -179,7 +179,7 @@ class CardRegistryTests(unittest.TestCase):
 
     def test_install_from_json_and_png_bytes(self) -> None:
         record, created = self.registry.install_bytes(
-            json.dumps(payload("字节卡")).encode("utf-8"), source="memory.json",
+            json.dumps(payload("字节卡")).encode("utf-8"), source="memory.store.json",
         )
         self.assertTrue(created)
         self.assertEqual(record.name, "字节卡")

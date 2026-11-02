@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
 
-from group_context import GroupContextBuffer  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot, load_config  # noqa: E402
 from onebot import MessageEvent, OneBotError, OneBotRejected, OneBotWSClient  # noqa: E402
 from video.video_platforms import contains_video_link  # noqa: E402

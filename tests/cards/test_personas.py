@@ -10,20 +10,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
+from cards.cards import CardRegistry, normalise  # noqa: E402
+from cards.personas import PersonaStore, target_of  # noqa: E402
 from commands import CommandRouter  # noqa: E402
 from content_policy import SAFE_PROMPT  # noqa: E402
 from conversations import ConversationStore  # noqa: E402
 from dsh_client import DSHError  # noqa: E402
-from group_context import GroupContextBuffer  # noqa: E402
+from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot, build_dsh_system_prompt  # noqa: E402
-from memory import Memory  # noqa: E402
+from memory.store import Memory  # noqa: E402
 from onebot import MessageEvent, OneBotError, OneBotRejected  # noqa: E402
-from personas import PersonaStore, target_of  # noqa: E402
 from sessions import SessionStore  # noqa: E402
-
-from cards import CardRegistry, normalise  # noqa: E402
 
 
 def payload(name: str, opening: str = '') -> dict:
@@ -454,7 +453,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.effective('private:9').record.id, self.b.id)
 
     async def test_tool_switch_finishes_old_reply_before_publication_without_deadlock(self) -> None:
-        from card_service import CardService
+        from cards.card_service import CardService
         from commands import CommandRouter
         event = self.private_event(1)
         event.text = '切换角色'
@@ -501,7 +500,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.queued(), [])
 
     async def test_dsh_send_failure_discards_tool_deferred_and_revokes_lease(self) -> None:
-        from card_service import CardService
+        from cards.card_service import CardService
         from dsh_client import DSHClient, DSHConfig, DSHTurn
         self.bot.card_service = service = CardService(self.bot)
         self.bot.dsh = DSHClient(DSHConfig())
@@ -534,7 +533,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_dsh_revokes_lease_before_worker_finishes(self) -> None:
         import threading
 
-        from card_service import CardService
+        from cards.card_service import CardService
         from dsh_client import DSHClient, DSHConfig, DSHTurn
         self.bot.card_service = service = CardService(self.bot)
         self.bot.dsh = DSHClient(DSHConfig())
@@ -626,7 +625,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.bot._remember_own_message.assert_called_once()
 
     async def test_interaction_text_receipts_can_ack_deferred_switch_but_reaction_cannot(self):
-        from card_service import CardService
+        from cards.card_service import CardService
         from dsh_client import DSHClient, DSHConfig, DSHTurn
         self.bot.card_service = service = CardService(self.bot)
         self.bot.config.video.enabled = False

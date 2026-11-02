@@ -10,10 +10,10 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bot'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'bot'))
 
-from memory import Memory  # noqa: E402
-from memory_archive import MemoryArchive, MemoryArchiveSettings, day_bounds, day_of  # noqa: E402
+from memory.archive import MemoryArchive, MemoryArchiveSettings, day_bounds, day_of  # noqa: E402
+from memory.store import Memory  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
 
