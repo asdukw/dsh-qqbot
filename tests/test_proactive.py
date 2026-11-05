@@ -6,7 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
-from interaction.group_context import GroupLine, format_group_turn, format_proactive_turn  # noqa: E402
+from interaction.group_context import (  # noqa: E402
+    GroupLine,
+    format_group_turn,
+    format_proactive_turn,
+)
 from proactive import ProactivePolicy, ProactiveSettings  # noqa: E402
 
 
