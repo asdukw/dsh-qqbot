@@ -26,6 +26,7 @@ from interaction.group_context import GroupContextBuffer  # noqa: E402
 from llm import LLMClient, LLMConfig, LLMError  # noqa: E402
 from log_context import get_logger, request_context  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
+from media.sticker_handler import StickerHandler  # noqa: E402
 from media.stickers import StickerError, download_image  # noqa: E402
 from onebot import MessageEvent, OneBotConfig, OneBotError, OneBotWSClient  # noqa: E402
 from voice.voice import VoiceError, synthesize_fish, synthesize_stepfun  # noqa: E402
@@ -333,8 +334,6 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
     async def test_media_logs_keep_id_but_not_sticker_text(self) -> None:
         bot = object.__new__(Bot)
         bot.config = AppConfig()
-        bot._sticker_sends = {}
-        bot._sticker_last = {}
         bot.config.stickers.send = True
         bot.onebot = SimpleNamespace(send_private_image=AsyncMock(return_value={"message_id": 1}))
         event = MessageEvent("private", 7, 0, "hi", False, "test")
@@ -343,6 +342,9 @@ class ErrorPrivacyTests(unittest.IsolatedAsyncioTestCase):
             image.write_bytes(b"fake image")
             record = SimpleNamespace(id=3, path=str(image))
             bot.stickers = SimpleNamespace(pick=Mock(return_value=record), mark_used=Mock())
+            bot.sticker_handler = StickerHandler(
+                bot.config, bot.stickers, None, bot.onebot, lambda *a: None
+            )
 
             @request_context
             async def media_turn() -> None:
