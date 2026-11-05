@@ -19,6 +19,7 @@ from feeds import (  # noqa: E402
     feed_log_url,
     fetch_feed,
 )
+from feeds_handler import FeedHandler  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
 from onebot import MessageEvent  # noqa: E402
 
@@ -116,6 +117,9 @@ class SubscriptionTests(unittest.TestCase):
         self.bot = object.__new__(Bot)
         self.bot.config = AppConfig()
         self.bot.feeds = self.store
+        self.bot.feed_handler = FeedHandler(
+            self.bot.config, self.store, AsyncMock()
+        )
         self.event = MessageEvent(
             message_type="group", user_id=1, message_id=1, text="", at_me=True,
             sender_name="admin", group_id=42,
@@ -134,7 +138,7 @@ class SubscriptionTests(unittest.TestCase):
     def test_add_and_duplicate_log_safely_and_keep_stored_url(self) -> None:
         # A missing title falls back to the original URL in the store, not logs.
         xml = b"<rss><channel><item><guid>1</guid></item></channel></rss>"
-        with patch("app.fetch_feed", new=AsyncMock(return_value=xml)) as fetch, self.assertLogs("qqbot", level="INFO") as logs:
+        with patch("feeds_handler.fetch_feed", new=AsyncMock(return_value=xml)) as fetch, self.assertLogs("qqbot", level="INFO") as logs:
             first, created = asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
             second, repeated = asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertTrue(created)
@@ -151,7 +155,7 @@ class SubscriptionTests(unittest.TestCase):
 
     def test_fetch_failure_is_logged_safely_and_not_stored(self) -> None:
         error = FeedError(f"failed {PRIVATE_URL}", status=503, detail=f"upstream {PRIVATE_URL} private-token")
-        with patch("app.fetch_feed", new=AsyncMock(side_effect=error)), self.assertLogs("qqbot", level="WARNING") as logs:
+        with patch("feeds_handler.fetch_feed", new=AsyncMock(side_effect=error)), self.assertLogs("qqbot", level="WARNING") as logs:
             with self.assertRaises(FeedError):
                 asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertEqual(self.store.count(), 0)
@@ -183,7 +187,7 @@ class SubscriptionTests(unittest.TestCase):
             self.assertEqual(self.store.count(), 0)
 
     def test_parse_failure_is_logged_and_not_stored(self) -> None:
-        with patch("app.fetch_feed", new=AsyncMock(return_value=b"not XML")), self.assertLogs("qqbot", level="WARNING") as logs:
+        with patch("feeds_handler.fetch_feed", new=AsyncMock(return_value=b"not XML")), self.assertLogs("qqbot", level="WARNING") as logs:
             with self.assertRaises(FeedError):
                 asyncio.run(self.bot.add_feed(self.event, PRIVATE_URL))
         self.assertEqual(self.store.count(), 0)

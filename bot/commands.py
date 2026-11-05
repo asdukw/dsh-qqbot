@@ -698,7 +698,8 @@ class CommandRouter:
             return
 
         if action == "check":
-            poller = getattr(self.bot, "_feed_poller", None)
+            handler = getattr(self.bot, "feed_handler", None)
+            poller = handler.poller if handler is not None else None
             if poller is None:
                 await self.bot.send_text(event, "订阅轮询器没有启动。")
                 return

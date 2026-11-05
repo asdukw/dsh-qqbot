@@ -47,17 +47,9 @@ from daily import (
 )
 from dsh_client import DSHClient, DSHError, DSHTurn
 from feeds import (
-    FeedError,
-    FeedPoller,
     FeedStore,
-    bilibili_feed_url,
-    feed_log_text,
-    feed_log_url,
-    feed_title,
-    fetch_feed,
-    format_entry,
-    parse_feed,
 )
+from feeds_handler import FeedHandler
 from interaction.group_context import (
     GroupContextBuffer,
     GroupLine,
@@ -95,7 +87,6 @@ from tasks import (
     TaskStore,
     extract_task_management,
     extract_task_marker,
-    resolve_target,
 )
 from tasks_handler import TaskHandler
 from usage import UsageStore
@@ -250,7 +241,6 @@ class Bot(PersonaRuntime):
         self._reaction_inflight = 0
         self._model_lock = asyncio.Lock()
         self._model_sig = model_signature(config)
-        self._feed_poller: FeedPoller | None = None
         # Sticker collection runs off the message path, one task per message.
         self._tasks: set[asyncio.Task] = set()
         self.sticker_handler = StickerHandler(
@@ -270,6 +260,12 @@ class Bot(PersonaRuntime):
             self.is_admin,
             self._send_to_chat,
             self._slot,
+            ready=lambda: self.onebot.connected,
+        )
+        self.feed_handler = FeedHandler(
+            config,
+            feeds,
+            self._send_to_chat,
             ready=lambda: self.onebot.connected,
         )
 
@@ -316,8 +312,8 @@ class Bot(PersonaRuntime):
         self._tasks.clear()
         if self.task_handler.scheduler is not None:
             await self.task_handler.scheduler.stop()
-        if self._feed_poller is not None:
-            await self._feed_poller.stop()
+        if self.feed_handler.poller is not None:
+            await self.feed_handler.poller.stop()
         if self._memory_task is not None:
             self._memory_task.cancel()
             try:
@@ -772,75 +768,12 @@ class Bot(PersonaRuntime):
         await self.task_handler.send_scheduled(task)
 
     def start_feeds(self) -> None:
-        if self.feeds is None or not self.config.feeds.enabled:
-            return
-        self._feed_poller = FeedPoller(
-            self.feeds,
-            self._send_feed,
-            check_seconds=self.config.feeds.check_seconds,
-            max_new=self.config.feeds.max_new,
-            # A mirror hiccup should not mark the subscription as broken.
-            fetcher=lambda url: fetch_feed(url, retries=1),
-        )
-        self._feed_poller.start()
-        log.info("feed poller started (%d subscription(s))", self.feeds.count())
-
-    async def _send_feed(self, record: Any, entry: Any) -> None:
-        await self._send_to_chat(
-            record.chat_type, record.chat_id, format_entry(record.title, entry)
-        )
+        self.feed_handler.start_feeds()
 
     async def add_feed(
         self, event: MessageEvent, target: str
     ) -> tuple[Any, bool]:
-        store = self.feeds
-        if store is None or not self.config.feeds.enabled:
-            raise ValueError("订阅没有启用")
-        if self.config.feeds.max_subs and store.count() >= self.config.feeds.max_subs:
-            raise ValueError(f"订阅数已达上限（{self.config.feeds.max_subs}）")
-        target = target.strip()
-        source = "rss"
-        if target.isdigit() or "bilibili.com" in target:
-            url = bilibili_feed_url(target, self.config.feeds.rsshub_base)
-            source = "bilibili"
-        elif target.startswith(("http://", "https://")):
-            url = target
-        else:
-            raise ValueError("请给 B 站 UID、空间链接或 RSS 地址")
-        try:
-            # Public mirrors return 503 while their upstream is throttled;
-            # allow two short retries before failing the subscription.
-            data = await fetch_feed(url, timeout=20.0, retries=2)
-            entries = parse_feed(data)
-        except FeedError as exc:
-            log.warning(
-                "subscription failed: url=%s status=%s error=%s detail=%r",
-                feed_log_url(url),
-                exc.status,
-                feed_log_text(str(exc), url),
-                feed_log_text(exc.detail, url)[:200],
-            )
-            raise
-        title = feed_title(data) or url
-        chat_type, chat_id = resolve_target(
-            "here", event.message_type, event.user_id, event.group_id
-        )
-        record, created = store.add(
-            chat_type=chat_type,
-            chat_id=chat_id,
-            feed_url=url,
-            title=title,
-            source=source,
-            seen=tuple(entry.id for entry in entries),
-        )
-        log.info(
-            "subscription %s: #%s url=%s entries=%d",
-            "added" if created else "exists",
-            record.id,
-            feed_log_url(record.feed_url),
-            len(entries),
-        )
-        return record, created
+        return await self.feed_handler.add_feed(event, target)
 
     async def _compose_task_message(self, task: Any) -> str:
         return await self.task_handler.compose_task_message(task)
