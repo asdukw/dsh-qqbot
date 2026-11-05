@@ -40,11 +40,9 @@ from content_policy import SAFE_PROMPT, require_safe
 from conversations import ConversationStore
 from core.text import split_text
 from daily import (
-    DailyReporter,
     DailyStore,
-    DayStats,
-    write_commentary,
 )
+from daily_handler import DailyHandler
 from dsh_client import DSHClient, DSHError, DSHTurn
 from feeds import (
     FeedStore,
@@ -78,7 +76,7 @@ from onebot import (
     OneBotWSClient,
 )
 from proactive import ProactivePolicy
-from prompt import build_messages, build_system_prompt
+from prompt import build_messages
 from schedule import extract_schedule, render_schedule
 from sessions import SessionStore
 from story.runtime import StoryRuntime
@@ -196,18 +194,16 @@ class Bot(PersonaRuntime):
         )
         self._approval_worker: ApprovalWorker | None = None
         self.daily_store = daily
-        self._daily: DailyReporter | None = None
         self._memory_task: asyncio.Task[None] | None = None
-        if daily is not None:
-            self._daily = DailyReporter(
-                daily,
-                config.paths.database,
-                self._send_daily,
-                self._daily_commentary,
-                deliver=self._deliver_daily,
-                settings=config.daily,
-                ready=lambda: self.onebot.connected,
-            )
+        self.daily_handler = DailyHandler(
+            config,
+            daily,
+            client,
+            self._persona,
+            self._send_to_chat,
+            self._slot,
+            ready=lambda: self.onebot.connected,
+        )
         self.story = StoryRuntime(self, story_store, config.story) if story_store is not None else None
         self.commands = CommandRouter(self)
         self.proactive = ProactivePolicy(config.bot.proactive)
@@ -321,8 +317,8 @@ class Bot(PersonaRuntime):
             except asyncio.CancelledError:
                 pass
             self._memory_task = None
-        if self._daily is not None:
-            await self._daily.stop()
+        if self.daily_handler.reporter is not None:
+            await self.daily_handler.reporter.stop()
         if self._approval_worker is not None:
             await self._approval_worker.stop()
         await self.onebot.close()
@@ -686,21 +682,12 @@ class Bot(PersonaRuntime):
             await asyncio.sleep(max(60, settings.check_seconds))
 
     def start_daily(self) -> None:
-        if self._daily is None or not self.config.daily.enabled:
-            return
-        self._daily.start()
-        groups = (
-            "all"
-            if not self.config.daily.groups
-            else ",".join(str(group) for group in self.config.daily.groups)
-        )
-        log.info(
-            "daily reporter started (%02d:%02d, groups=%s, private=%s)",
-            self.config.daily.hour,
-            self.config.daily.minute,
-            groups,
-            "on" if self.config.daily.private else "off",
-        )
+        self.daily_handler.start_daily()
+
+    async def send_daily_report(
+        self, event: MessageEvent, day: date | None = None
+    ) -> bool:
+        return await self.daily_handler.send_daily_report(event, day)
 
     def start_approvals(self) -> None:
         if self.approvals is None or not self.config.approvals.enabled:
@@ -717,52 +704,6 @@ class Bot(PersonaRuntime):
             "approval worker started (%d active request(s))",
             self.approvals.active_count(),
         )
-
-    async def _send_daily(self, chat_type: str, chat_id: int, text: str) -> None:
-        for chunk in split_text(text, self.config.bot.max_reply_chars):
-            await self._send_to_chat(chat_type, chat_id, chunk)
-            await asyncio.sleep(0.35)
-
-    async def _deliver_daily(self, stats: DayStats) -> str:
-        async with self._locks.setdefault(stats.conversation_id, asyncio.Lock()), self._global:
-            self._persona(stats.conversation_id)
-            reporter = self._daily
-            if reporter is None:
-                raise ValueError('daily reporter unavailable')
-            text = await reporter._compose(stats)
-            await self._send_daily(stats.chat_type, stats.chat_id, text)
-            return text
-
-    async def _daily_commentary(self, stats: DayStats) -> str:
-        card = self._persona(stats.conversation_id).card
-        lore = card.lorebook.select(str(stats), max_chars=self.config.bot.lore_max_chars)
-        system = build_system_prompt(
-            card.data, card.name, "大家" if stats.chat_type == "group" else "对方",
-            datetime.now(TZ), lore,
-        )
-        return await write_commentary(
-            self.client,
-            system_prompt=system,
-            stats=stats,
-            hint=self.config.daily.prompt,
-            max_chars=self.config.daily.max_chars,
-        )
-
-    async def send_daily_report(
-        self, event: MessageEvent, day: date | None = None
-    ) -> bool:
-        """Manual /daily: send this chat's report for `day` (default yesterday)."""
-        reporter = self._daily
-        if reporter is None:
-            return False
-        if event.message_type == "group" and event.group_id is not None:
-            conversation_id = f"group:{event.group_id}"
-        elif event.message_type == "private":
-            conversation_id = f"private:{event.user_id}"
-        else:
-            return False
-        target_day = day or (datetime.now(TZ) - timedelta(days=1)).date()
-        return await reporter.send_now(conversation_id, target_day)
 
     async def _send_scheduled(self, task: Any) -> None:
         await self.task_handler.send_scheduled(task)
