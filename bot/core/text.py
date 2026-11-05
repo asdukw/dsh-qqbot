@@ -149,3 +149,32 @@ def top_words(
         if count >= threshold
     ]
     return words[: max(1, int(limit))]
+
+
+def split_text(text: str, limit: int) -> list[str]:
+    """Split a message into chunks no longer than ``limit`` characters.
+
+    Prefers breaking after Chinese/ASCII sentence punctuation or a space so a
+    chunk rarely cuts mid-sentence; falls back to a hard cut near the limit.
+    """
+    text = text.strip()
+    if limit <= 0 or len(text) <= limit:
+        return [text] if text else []
+    chunks: list[str] = []
+    while text:
+        if len(text) <= limit:
+            chunks.append(text)
+            break
+        window = text[:limit]
+        cut = -1
+        for sep in ("\n", "。", "！", "？", "；", ".", "!", "?", ";", " "):
+            cut = max(cut, window.rfind(sep))
+        if cut < limit // 2:
+            cut = limit
+        else:
+            cut += 1
+        chunk = text[:cut].strip()
+        if chunk:
+            chunks.append(chunk)
+        text = text[cut:].strip()
+    return chunks

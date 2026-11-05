@@ -171,10 +171,17 @@ class TaskMarkerTests(unittest.TestCase):
 
 class TaskRequestTests(unittest.TestCase):
     def setUp(self) -> None:
-        from main import Bot
+        from tasks_handler import TaskHandler
 
-        self.bot = object.__new__(Bot)
-        self.bot.create_task = self._create
+        self.handler = TaskHandler(
+            None, None, None, None,
+            persona_of=lambda cid: None,
+            prepare_persona=lambda *a: None,
+            is_admin=lambda user_id: True,
+            send_to_chat=lambda *a: None,
+            slot=lambda cid: None,
+        )
+        self.handler.create_task = self._create
         self.created: list[str] = []
         self.record = TaskRecord(
             id=3,
@@ -204,10 +211,10 @@ class TaskRequestTests(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
 
-        self.bot.is_admin = lambda user_id: True
+        self.handler.is_admin = lambda user_id: True
         event = SimpleNamespace(user_id=1)
         out = asyncio.run(
-            self.bot._handle_task_request(event, "好的", "每天早上8点提醒我起床")
+            self.handler.handle_task_request(event, "好的", "每天早上8点提醒我起床")
         )
         self.assertEqual(self.created, ["每天早上8点提醒我起床"])
         self.assertIn("已创建任务 #3", out)
@@ -218,10 +225,10 @@ class TaskRequestTests(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
 
-        self.bot.is_admin = lambda user_id: False
+        self.handler.is_admin = lambda user_id: False
         event = SimpleNamespace(user_id=2)
         out = asyncio.run(
-            self.bot._handle_task_request(event, "好的", "每天早上8点提醒我起床")
+            self.handler.handle_task_request(event, "好的", "每天早上8点提醒我起床")
         )
         self.assertEqual(out, "好的")
         self.assertEqual(self.created, [])
