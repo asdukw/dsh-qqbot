@@ -10,8 +10,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
-import app  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
+from voice import handler as handler_module  # noqa: E402
+from voice.handler import VoiceHandler  # noqa: E402
 from voice.voice import (  # noqa: E402
     MAX_CHARS,
     VoiceError,
@@ -194,30 +195,33 @@ class VoiceProbabilityTests(unittest.TestCase):
         self.bot.config.voice.probability_file = str(
             Path(self._tmp.name) / "voice-probability.json"
         )
+        self.bot.voice_handler = VoiceHandler(
+            self.bot.config, None, lambda *a: None
+        )
 
     def test_roll_follows_the_configured_probability(self) -> None:
         from unittest.mock import patch
 
-        with patch("app.random.random", return_value=0.4):
+        with patch("voice.handler.random.random", return_value=0.4):
             self.assertTrue(self.bot._voice_roll("晚安呀"))
-        with patch("app.random.random", return_value=0.6):
+        with patch("voice.handler.random.random", return_value=0.6):
             self.assertFalse(self.bot._voice_roll("晚安呀"))
 
     def test_long_text_is_also_eligible(self) -> None:
         from unittest.mock import patch
 
-        with patch("app.random.random", return_value=0.0):
+        with patch("voice.handler.random.random", return_value=0.0):
             self.assertTrue(self.bot._voice_roll("长" * 200))
 
     def test_disabled_or_zero_probability_never_rolls(self) -> None:
         from unittest.mock import patch
 
         self.bot.config.voice.probability = 0
-        with patch("app.random.random", return_value=0.0):
+        with patch("voice.handler.random.random", return_value=0.0):
             self.assertFalse(self.bot._voice_roll("晚安"))
         self.bot.config.voice.probability = 0.5
         self.bot.config.voice.enabled = False
-        with patch("app.random.random", return_value=0.0):
+        with patch("voice.handler.random.random", return_value=0.0):
             self.assertFalse(self.bot._voice_roll("晚安"))
 
 
@@ -228,7 +232,6 @@ class SendVoiceTests(unittest.TestCase):
         self.bot.config.voice.enabled = True
         self.bot.config.voice.max_chars = 80
         self.bot.config.voice.cooldown_seconds = 30
-        self.bot._voice_last = {}
         self.sent = []
 
         async def send_private_record(user_id, file):
@@ -236,16 +239,19 @@ class SendVoiceTests(unittest.TestCase):
             return {"message_id": 1}
 
         self.bot.onebot = SimpleNamespace(send_private_record=send_private_record)
+        self.bot.voice_handler = VoiceHandler(
+            self.bot.config, self.bot.onebot, lambda *a: None
+        )
 
-        self._original = app.synthesize
+        self._original = handler_module.synthesize
 
         async def fake_synth(text, voice, rate):
             return b"mp3-bytes"
 
-        app.synthesize = fake_synth
+        handler_module.synthesize = fake_synth
 
     def tearDown(self) -> None:
-        app.synthesize = self._original
+        handler_module.synthesize = self._original
 
     def event(self, user_id=7):
         return SimpleNamespace(message_type="private", user_id=user_id, group_id=None)

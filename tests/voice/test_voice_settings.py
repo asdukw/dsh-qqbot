@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bot"))
 
 from main import AppConfig, Bot  # noqa: E402
+from voice.handler import VoiceHandler  # noqa: E402
 from voice.voice_catalog import catalog, provider_defaults, validate_voice_id  # noqa: E402
 from voice.voice_settings import (  # noqa: E402
     ProbabilityStore,
@@ -118,6 +119,9 @@ class BotVoiceSectionTests(unittest.TestCase):
         self.bot.config.voice.state_file = str(Path(self.tmp.name) / "voice.json")
         self.bot.config.voice.probability_file = str(
             Path(self.tmp.name) / "voice-probability.json"
+        )
+        self.bot.voice_handler = VoiceHandler(
+            self.bot.config, None, lambda *a: None
         )
         self.assertEqual(self.bot.config.voice.instruction, "")
 
