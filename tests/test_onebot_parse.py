@@ -13,7 +13,13 @@ _ws.exceptions = types.SimpleNamespace(WebSocketException=Exception)
 sys.modules.setdefault("websockets", _ws)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
-from onebot import MessageParser, OneBotConfig, OneBotWSClient  # noqa: E402
+from onebot import (  # noqa: E402
+    MessageParser,
+    OneBotConfig,
+    OneBotRejected,
+    OneBotWSClient,
+    parse_message_segments,
+)
 
 
 def event(message, **extra):
@@ -298,6 +304,57 @@ class SendInteractionTests(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(scope=scope, chat=chat, kwargs=kwargs), self.assertRaises(ValueError):
                 await self.client.send_interaction(scope, chat, text, **kwargs)
+        self.client.call.assert_not_awaited()
+
+
+class ParseMessageSegmentsTests(unittest.TestCase):
+    def test_array_segments_are_extracted(self) -> None:
+        text, at_me, images, reply_to, stickers = parse_message_segments([
+            {"type": "reply", "data": {"id": "321"}},
+            {"type": "at", "data": {"qq": "999"}},
+            {"type": "image", "data": {"url": "https://x/a.jpg", "file": "a.jpg"}},
+            {"type": "text", "data": {"text": "看图"}},
+        ], 999)
+        self.assertTrue(at_me)
+        self.assertEqual(reply_to, 321)
+        self.assertEqual(images, ["https://x/a.jpg"])
+        self.assertEqual(stickers, [])
+        self.assertIn("[图片]", text)
+        self.assertIn("看图", text)
+
+    def test_cq_string_is_extracted(self) -> None:
+        text, at_me, images, reply_to, _ = parse_message_segments(
+            "[CQ:reply,id=555][CQ:image,url=https://x/b.png,file=b.png] 在吗", 999
+        )
+        self.assertEqual(reply_to, 555)
+        self.assertEqual(images, ["https://x/b.png"])
+        self.assertEqual(text, "在吗")
+        self.assertEqual(at_me, False)
+
+
+class GetMessageTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.client = OneBotWSClient(OneBotConfig(), AsyncMock())
+        self.client.call = AsyncMock()
+
+    async def test_success_returns_data(self) -> None:
+        self.client.call.return_value = {
+            "message": [{"type": "text", "data": {"text": "原文"}}],
+            "sender": {"nickname": "某人"},
+        }
+        data = await self.client.get_message(123, timeout=2.5)
+        self.assertEqual(data["message"][0]["type"], "text")
+        self.client.call.assert_awaited_once_with("get_msg", {"message_id": 123}, timeout=2.5)
+
+    async def test_rejection_propagates(self) -> None:
+        self.client.call.side_effect = OneBotRejected("get_msg failed")
+        with self.assertRaises(OneBotRejected):
+            await self.client.get_message(-55)
+
+    async def test_invalid_ids_rejected(self) -> None:
+        for bad in (0, True, "12", None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                await self.client.get_message(bad)  # type: ignore[arg-type]
         self.client.call.assert_not_awaited()
 
 

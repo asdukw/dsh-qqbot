@@ -110,6 +110,89 @@ def _message_id(value: Any) -> int | None:
     return None
 
 
+def parse_message_segments(
+    message: Any, self_id: int
+) -> tuple[str, bool, list[str], int | None, list[str]]:
+    """Turn an OneBot message (array segments or CQ string) into text and media.
+
+    Shared by the inbound parser and quoted-message resolution so both read the
+    same fields from ``get_msg`` output and live events.
+    """
+    at_me = False
+    images: list[str] = []
+    stickers: list[str] = []
+    reply_to: int | None = None
+    if isinstance(message, str):
+        for match in _CQ_IMAGE_RE.finditer(message):
+            params: dict[str, str] = {}
+            for item in match.group(1).split(","):
+                key, _, value = item.partition("=")
+                params[key.strip()] = value.strip()
+            url = params.get("url") or params.get("file") or ""
+            if url.startswith(("http://", "https://", "data:")):
+                images.append(url)
+                if params.get("sub_type", "").strip() == "1":
+                    stickers.append(url)
+        reply = _CQ_REPLY_RE.search(message)
+        if reply:
+            for item in reply.group(1).split(","):
+                key, _, value = item.partition("=")
+                if key.strip() == "id":
+                    reply_to = _message_id(value.strip())
+        marker = f"[CQ:at,qq={self_id}]"
+        at_me = marker in message
+        text = message.replace(marker, "")
+        while True:
+            start = text.find("[CQ:")
+            if start < 0:
+                break
+            end = text.find("]", start)
+            if end < 0:
+                break
+            text = text[:start] + text[end + 1:]
+        return text.strip(), at_me, images, reply_to, stickers
+
+    if not isinstance(message, list):
+        return "", False, [], None, []
+
+    parts: list[str] = []
+    for segment in message:
+        if not isinstance(segment, dict):
+            continue
+        kind = segment.get("type")
+        raw_data = segment.get("data")
+        data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+        if kind == "text":
+            parts.append(str(data.get("text", "")))
+        elif kind == "at":
+            qq = str(data.get("qq", ""))
+            if qq == str(self_id):
+                at_me = True
+            elif qq and qq != "all":
+                parts.append(f"@{data.get('name') or qq}")
+        elif kind == "image":
+            url = str(data.get("url") or data.get("file") or "")
+            sticker = _is_sticker_segment(data)
+            if url.startswith(("http://", "https://", "data:")):
+                images.append(url)
+                if sticker:
+                    stickers.append(url)
+            parts.append("[表情包]" if sticker else "[图片]")
+        elif kind == "reply":
+            reply_to = _message_id(data.get("id"))
+        elif kind == "poke":
+            parts.append("[戳一戳]")
+        elif kind == "face":
+            parts.append("[表情]")
+        elif kind == "record":
+            parts.append("[语音]")
+        elif kind == "video":
+            parts.append("[视频]")
+        elif kind == "file":
+            parts.append("[文件]")
+    return "".join(parts).strip(), at_me, images, reply_to, stickers
+
+
 class MessageParser:
     """Turn OneBot message events into MessageEvent, with id dedup."""
 
@@ -256,79 +339,7 @@ class MessageParser:
     def _extract_text(
         self, message: Any
     ) -> tuple[str, bool, list[str], int | None, list[str]]:
-        at_me = False
-        images: list[str] = []
-        stickers: list[str] = []
-        reply_to: int | None = None
-        if isinstance(message, str):
-            for match in _CQ_IMAGE_RE.finditer(message):
-                params: dict[str, str] = {}
-                for item in match.group(1).split(","):
-                    key, _, value = item.partition("=")
-                    params[key.strip()] = value.strip()
-                url = params.get("url") or params.get("file") or ""
-                if url.startswith(("http://", "https://", "data:")):
-                    images.append(url)
-                    if params.get("sub_type", "").strip() == "1":
-                        stickers.append(url)
-            reply = _CQ_REPLY_RE.search(message)
-            if reply:
-                for item in reply.group(1).split(","):
-                    key, _, value = item.partition("=")
-                    if key.strip() == "id":
-                        reply_to = _message_id(value.strip())
-            marker = f"[CQ:at,qq={self.self_id}]"
-            at_me = marker in message
-            text = message.replace(marker, "")
-            while True:
-                start = text.find("[CQ:")
-                if start < 0:
-                    break
-                end = text.find("]", start)
-                if end < 0:
-                    break
-                text = text[:start] + text[end + 1:]
-            return text.strip(), at_me, images, reply_to, stickers
-
-        if not isinstance(message, list):
-            return "", False, [], None, []
-
-        parts: list[str] = []
-        for segment in message:
-            if not isinstance(segment, dict):
-                continue
-            kind = segment.get("type")
-            raw_data = segment.get("data")
-            data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
-            if kind == "text":
-                parts.append(str(data.get("text", "")))
-            elif kind == "at":
-                qq = str(data.get("qq", ""))
-                if qq == str(self.self_id):
-                    at_me = True
-                elif qq and qq != "all":
-                    parts.append(f"@{data.get('name') or qq}")
-            elif kind == "image":
-                url = str(data.get("url") or data.get("file") or "")
-                sticker = _is_sticker_segment(data)
-                if url.startswith(("http://", "https://", "data:")):
-                    images.append(url)
-                    if sticker:
-                        stickers.append(url)
-                parts.append("[表情包]" if sticker else "[图片]")
-            elif kind == "reply":
-                reply_to = _message_id(data.get("id"))
-            elif kind == "poke":
-                parts.append("[戳一戳]")
-            elif kind == "face":
-                parts.append("[表情]")
-            elif kind == "record":
-                parts.append("[语音]")
-            elif kind == "video":
-                parts.append("[视频]")
-            elif kind == "file":
-                parts.append("[文件]")
-        return "".join(parts).strip(), at_me, images, reply_to, stickers
+        return parse_message_segments(message, self.self_id)
 
 
 class OneBotWSClient:
@@ -601,6 +612,12 @@ class OneBotWSClient:
 
     async def get_login_info(self) -> dict:
         return await self.call("get_login_info", {})
+
+    async def get_message(self, message_id: int, timeout: float = 3.0) -> dict:
+        """Fetch one referenced message by id (used for quoted-message context)."""
+        if type(message_id) is not int or not message_id:
+            raise ValueError("get_message requires a non-zero integer message id")
+        return await self.call("get_msg", {"message_id": message_id}, timeout=timeout)
 
     async def close(self) -> None:
         self._closed = True

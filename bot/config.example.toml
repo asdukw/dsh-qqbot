@@ -242,6 +242,9 @@ group_context_chars = 3000
 # Recent group images the model gets to see on the next reply (own message
 # images are always included). 0 disables it; max 4.
 group_context_images = 2
+# When a message quotes/replies to another message, fetch the quoted message so
+# its images (and a short text excerpt) reach the model. Fails soft.
+quoted_message_context = true
 
 # Proactive group replies: join the conversation without being @-mentioned.
 [bot.proactive]

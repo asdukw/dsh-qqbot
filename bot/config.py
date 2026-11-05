@@ -54,6 +54,9 @@ class BotSection:
     # Recent group images attached to the next reply (the model cannot see them
     # once their message has scrolled into the text-only context window).
     group_context_images: int = 2
+    # Fetch the quoted/replied message and fold its images (and a text excerpt)
+    # into the turn so the model can see what was quoted.
+    quoted_message_context: bool = True
     # Privileged QQ numbers (ADMIN_QQ_IDS, comma/space separated).
     admin_qq_ids: tuple[int, ...] = ()
     # Heuristic proactive group replies (see [bot.proactive]).
@@ -557,6 +560,7 @@ def load_config(path: str | Path) -> AppConfig:
             group_context_images=max(
                 0, min(4, int(bot_raw.get("group_context_images", 2)))
             ),
+            quoted_message_context=bool(bot_raw.get("quoted_message_context", True)),
             admin_qq_ids=admin_qq_ids,
             proactive=proactive,
         ),

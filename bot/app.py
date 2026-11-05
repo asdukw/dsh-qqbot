@@ -70,10 +70,12 @@ from memory.archive import MEMORY_SYSTEM, MemoryArchive, MemoryArchiveSettings
 from memory.store import Memory, format_recall
 from models import ModelRecord
 from onebot import (
+    _MAX_IMAGES,
     EMPTY_REPLY,
     MessageEvent,
     OneBotError,
     OneBotWSClient,
+    parse_message_segments,
 )
 from proactive import ProactivePolicy
 from prompt import build_messages
@@ -98,6 +100,10 @@ from voice.voice import (
 )
 
 log = get_logger("qqbot")
+
+# Bounded OneBot get_msg budget for quoted-message resolution. NapCat answers
+# locally, so a few seconds is plenty; a slow/unavailable fetch degrades away.
+_QUOTE_FETCH_TIMEOUT = 3.0
 
 
 @dataclass(frozen=True)
@@ -1152,9 +1158,16 @@ class Bot(PersonaRuntime):
 
         snapshot = self._turn_snapshot(event, event.text, proactive=True)
         image_urls = snapshot.images(self.config.bot.group_context_images)
+        quoted_images, quoted_text = await self._resolve_quoted(
+            event, conversation_id=conversation_id
+        )
+        for url in quoted_images:
+            if url not in image_urls:
+                image_urls.append(url)
         prompt = (self._context_header(event) + '\n' + format_proactive_turn(
             snapshot.lines, self.config.bot.proactive.prompt, self.config.bot.group_context_chars)
-            + self._sticker_hint() + self._opening_context(conversation_id))
+            + self._sticker_hint() + self._opening_context(conversation_id)
+            + self._quoted_hint(quoted_text))
         images: list[str] = []
         prepared: list[PreparedImage] = []
         if image_urls:
@@ -1654,6 +1667,61 @@ class Bot(PersonaRuntime):
         lines.append("如果描述不足以判断细节，用 read_image 工具读取对应原图（file_path 填上面的路径）；不需要时不要读。")
         return "\n".join(lines)
 
+    async def _resolve_quoted(
+        self, event: MessageEvent, *, conversation_id: str = ""
+    ) -> tuple[list[str], str]:
+        """Fetch a quoted message and return its image URLs plus a text excerpt.
+
+        Best-effort: a disabled switch, no ``reply_to``, or any fetch/parse
+        failure yields ``([], "")`` so the turn proceeds unchanged.
+        """
+        if not self.config.bot.quoted_message_context:
+            return [], ""
+        reply_to = event.reply_to
+        if reply_to is None:
+            return [], ""
+        onebot = getattr(self, "onebot", None)
+        if onebot is None:
+            return [], ""
+        try:
+            data = await onebot.get_message(reply_to, timeout=_QUOTE_FETCH_TIMEOUT)
+        except (OneBotError, TimeoutError, ValueError, TypeError) as exc:
+            log.warning(
+                "quoted message fetch failed: conv=%s message_id=%s err=%s",
+                conversation_id, reply_to, type(exc).__name__,
+            )
+            return [], ""
+        message = data.get("message") if isinstance(data, dict) else None
+        self_id = getattr(getattr(self.config, "onebot", None), "self_id", 0)
+        try:
+            text, _at_me, images, _reply, _stickers = parse_message_segments(message, self_id)
+        except (TypeError, ValueError):
+            log.warning("quoted message parse failed: conv=%s message_id=%s", conversation_id, reply_to)
+            return [], ""
+        unique: list[str] = []
+        for url in images:
+            if url not in unique:
+                unique.append(url)
+        unique = unique[:_MAX_IMAGES]
+        # Images are described separately; drop their inline markers from the
+        # text excerpt so the quoted block stays about the words.
+        plain = str(text or "").replace("[图片]", " ").replace("[表情包]", " ")
+        excerpt = " ".join(plain.split())[: self.config.bot.group_context_chars]
+        if unique or excerpt:
+            log.info(
+                "quoted message resolved: conv=%s message_id=%s images=%d chars=%d",
+                conversation_id, reply_to, len(unique), len(excerpt),
+            )
+        return unique, excerpt
+
+    @staticmethod
+    def _quoted_hint(excerpt: str) -> str:
+        """Render the quoted message text as clearly delimited, untrusted data."""
+        text = (excerpt or "").strip()
+        if not text:
+            return ""
+        return f"\n\n[引用消息]\n{text}"
+
     async def _image_urls(self, urls: list[str]) -> list[str]:
         """Turn OneBot image URLs into data URIs the model API can read."""
         fetched: list[str] = []
@@ -1738,6 +1806,12 @@ class Bot(PersonaRuntime):
         prep_start = time.time()
         snapshot = self._turn_snapshot(event, text)
         image_urls = snapshot.images(self.config.bot.group_context_images)
+        quoted_images, quoted_text = await self._resolve_quoted(
+            event, conversation_id=conversation_id
+        )
+        for url in quoted_images:
+            if url not in image_urls:
+                image_urls.append(url)
         prompt, context_lines = self._turn_prompt(event, text, snapshot=snapshot)
         sessions = getattr(self, "sessions", None)
         session_state = sessions.info(conversation_id) if sessions is not None else None
@@ -1746,7 +1820,7 @@ class Bot(PersonaRuntime):
             text,
             before_ts=session_state.started_at if session_state is not None else None,
         )
-        prompt += self._opening_context(conversation_id)
+        prompt += self._opening_context(conversation_id) + self._quoted_hint(quoted_text)
         images: list[str] = []
         prepared: list[PreparedImage] = []
         if image_urls:

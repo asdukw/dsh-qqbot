@@ -17,7 +17,7 @@ from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot  # noqa: E402
 from media.images import ImageStore  # noqa: E402
 from memory.store import Memory  # noqa: E402
-from onebot import MessageEvent  # noqa: E402
+from onebot import MessageEvent, OneBotError  # noqa: E402
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -176,6 +176,153 @@ class DshPlaceholderTests(unittest.TestCase):
                 self.assertIn("一只橘猫趴在键盘上", captured["prompt"])
                 self.assertNotIn("data:", captured["prompt"])
                 self.assertEqual(captured["reply"], "收到")
+            finally:
+                bot.memory.close()
+
+    def _wire_common(self, bot, captured) -> None:
+        class FakeDsh:
+            def run(self, session_id, prompt, images=()):
+                captured["prompt"] = prompt
+                captured["images"] = list(images)
+                return "收到"
+
+        bot.dsh = FakeDsh()
+
+        async def ensure_card():
+            return True
+
+        def turn_prompt(event, text, **kwargs):
+            return "用户: 这是啥", 0
+
+        async def recall(event, text, *, before_ts=None):
+            return ""
+
+        async def send_reply(event, conversation_id, reply):
+            captured["reply"] = reply
+
+        bot.ensure_card = ensure_card
+        bot._turn_prompt = turn_prompt
+        bot._recall_block = recall
+        bot._send_reply = send_reply
+
+    def test_quoted_image_reaches_dsh_prompt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = make_bot(tmp)
+            captured: dict = {}
+            self._wire_common(bot, captured)
+
+            class FakeOneBot:
+                async def get_message(self, message_id, timeout=3.0):
+                    captured["get"] = message_id
+                    return {"message": [
+                        {"type": "image", "data": {"url": PNG_URI, "file": "x.png"}},
+                        {"type": "text", "data": {"text": "被引用的原话"}},
+                    ]}
+
+            bot.onebot = FakeOneBot()
+            event = MessageEvent(
+                message_type="group", user_id=1, message_id=1, text="这是啥",
+                at_me=True, sender_name="乙", group_id=7, reply_to=555,
+            )
+            try:
+                asyncio.run(bot._reply_dsh("group:7", event, "这是啥"))
+                self.assertEqual(captured["get"], 555)
+                self.assertIn("[图片附件]", captured["prompt"])
+                self.assertIn("一只橘猫趴在键盘上", captured["prompt"])
+                self.assertIn("[引用消息]", captured["prompt"])
+                self.assertIn("被引用的原话", captured["prompt"])
+            finally:
+                bot.memory.close()
+
+    def test_proactive_turn_sees_quoted_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = make_bot(tmp)
+            captured: dict = {}
+
+            async def ensure_card():
+                return True
+
+            class FakeDsh:
+                def run(self, session_id, prompt, images=()):
+                    captured["prompt"] = prompt
+                    captured["images"] = list(images)
+                    return "收到"
+
+            async def send_reply(event, conversation_id, reply, **kwargs):
+                captured["reply"] = reply
+
+            bot.ensure_card = ensure_card
+            bot.dsh = FakeDsh()
+            bot._send_reply = send_reply
+            bot._sticker_hint = lambda: ""
+            bot.proactive = SimpleNamespace(record=Mock())
+
+            class FakeOneBot:
+                async def get_message(self, message_id, timeout=3.0):
+                    return {"message": [
+                        {"type": "image", "data": {"url": PNG_URI, "file": "x.png"}},
+                        {"type": "text", "data": {"text": "被引用的原话"}},
+                    ]}
+
+            bot.onebot = FakeOneBot()
+            event = MessageEvent(
+                message_type="group", user_id=1, message_id=1, text="这是啥",
+                at_me=False, sender_name="乙", group_id=7, reply_to=555,
+            )
+            try:
+                asyncio.run(bot._reply_proactive("group:7", event))
+                self.assertIn("[图片附件]", captured["prompt"])
+                self.assertIn("一只橘猫趴在键盘上", captured["prompt"])
+                self.assertIn("[引用消息]", captured["prompt"])
+                self.assertIn("被引用的原话", captured["prompt"])
+            finally:
+                bot.memory.close()
+
+    def test_quoted_image_deduped_against_own_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = make_bot(tmp)
+            captured: dict = {}
+            self._wire_common(bot, captured)
+
+            class FakeOneBot:
+                async def get_message(self, message_id, timeout=3.0):
+                    return {"message": [
+                        {"type": "image", "data": {"url": PNG_URI, "file": "x.png"}},
+                    ]}
+
+            bot.onebot = FakeOneBot()
+            event = MessageEvent(
+                message_type="group", user_id=1, message_id=1, text="这是啥",
+                at_me=True, sender_name="乙", group_id=7, images=(PNG_URI,), reply_to=555,
+            )
+            try:
+                asyncio.run(bot._reply_dsh("group:7", event, "这是啥"))
+                self.assertEqual(captured["prompt"].count("- 图片 "), 1)
+            finally:
+                bot.memory.close()
+
+
+    def test_quoted_fetch_failure_still_replies(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = make_bot(tmp)
+            captured: dict = {}
+            self._wire_common(bot, captured)
+
+            class FakeOneBot:
+                async def get_message(self, message_id, timeout=3.0):
+                    raise OneBotError("boom")
+
+            bot.onebot = FakeOneBot()
+            event = MessageEvent(
+                message_type="group", user_id=1, message_id=1, text="这是啥",
+                at_me=True, sender_name="乙", group_id=7, reply_to=555,
+            )
+            try:
+                with self.assertLogs("qqbot", level="WARNING") as logs:
+                    asyncio.run(bot._reply_dsh("group:7", event, "这是啥"))
+                self.assertEqual(captured["reply"], "收到")
+                self.assertNotIn("[引用消息]", captured["prompt"])
+                self.assertTrue(any("quoted message fetch failed" in line for line in logs.output))
             finally:
                 bot.memory.close()
 
