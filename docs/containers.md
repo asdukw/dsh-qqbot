@@ -56,20 +56,6 @@ docker compose logs --tail=100 bot admin napcat
 远程机器通过 SSH 端口转发访问，例如 `ssh -L 8080:127.0.0.1:8080 -L 6099:127.0.0.1:6099 user@host`。
 不要直接暴露公网；localhost 页面使用 HTTP，公网访问应另加受信任 HTTPS 入口。
 
-Compose 模式没有内置 systemd 心跳 timer。需要外部心跳时，可把推送 URL 放进宿主机受限 env 文件（如 `/etc/qqbot-heartbeat.env`，权限 `600`），再由 cron 每分钟执行：
-
-```bash
-set -a
-. /etc/qqbot-heartbeat.env
-set +a
-docker compose exec -T \
-  -e QQBOT_HEARTBEAT_URL="$QQBOT_HEARTBEAT_URL" \
-  -e QQBOT_READYZ_URL=http://admin:8080/readyz \
-  bot python /opt/qqbot/bot/heartbeat.py
-```
-
-心跳 URL 含 token，不要写进 Compose 文件、cron 命令或聊天记录。
-
 ## 持久化与更新
 
 - `qqbot-data`：SQLite（含供应商 key）、DSH home/session、工作区、语音/图片等。

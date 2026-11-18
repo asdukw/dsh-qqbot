@@ -9,7 +9,6 @@
 | `qqbot.service` | 主进程：OneBot WS、DSH runtime、定时任务、审批执行、日报、订阅轮询 |
 | `qqbot-admin.service` | 管理面板，监听 `127.0.0.1:8080`，提供 JSON API 和静态文件 |
 | `qqbot-alert.service` | 由 `qqbot.service` 的 `OnFailure=` 触发的单次单元：通过 NapCat 私聊通知管理员（默认 10 分钟冷却） |
-| `qqbot-heartbeat.timer` | 每分钟探测 `/readyz` 并向外部监控推送 `up/down`；主机或进程整体失联时由外部监控按心跳缺失告警 |
 | `qqbot-backup.timer` | 每天 04:30（随机延后最多 5 分钟）备份 SQLite |
 
 ```bash
@@ -64,24 +63,6 @@ $M --check            # 测试模型 API；[dsh] enabled = false 时走直连客
 ```
 
 `main.py` 会自己读取 `/etc/qqbot/bot.env`，不需要手动 `source`。面板可用 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz` 检查，返回 `200` 即正常；`/api/*` 在未登录时返回 `401` 是预期行为（返回 `404` 说明后端没跑起来）。
-
-### 外部心跳
-
-`/readyz` 能识别 QQ 登录失效，但需要部署在 bot 之外的探针持续观察。推荐在 Uptime Kuma 或同类服务里创建一个 **Push** 监控，把推送 URL 写进 `/etc/qqbot/bot.env`：
-
-```ini
-QQBOT_HEARTBEAT_URL=https://uptime.example/api/push/<token>
-# 可选；默认就是下面这个地址
-QQBOT_READYZ_URL=http://127.0.0.1:8080/readyz
-```
-
-`qqbot-heartbeat.timer` 每 60 秒执行一次 `heartbeat.py`：
-
-- `/readyz` 返回 200 时推送 `status=up`；
-- QQ 掉线、待扫码或面板不可达时推送 `status=down`，外部监控立即告警；
-- ECS 或两个服务整体失联时没有推送，外部监控按心跳超时告警。
-
-URL 为空时 timer 是成功的空操作。修改后执行 `systemctl restart qqbot-heartbeat.timer` 或等下一轮；检查 `journalctl -u qqbot-heartbeat`。心跳 URL 含 token，不要写进仓库或聊天记录。若配置了 `[admin] allow_cidrs`，必须允许 `127.0.0.1`，否则本机心跳会被面板拒绝。
 
 ## 日志
 
