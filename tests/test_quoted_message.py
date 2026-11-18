@@ -83,10 +83,31 @@ class ResolveQuotedTests(unittest.IsolatedAsyncioTestCase):
         _, excerpt = await bot._resolve_quoted(quoted_event())
         self.assertEqual(len(excerpt), 5)
 
+    async def test_context_refs_are_deduped_capped_and_resolved(self) -> None:
+        bot = make_bot()
+
+        async def fetch(message_id, timeout=3.0):
+            return image_message(text=f"引用内容 {message_id}")
+
+        bot.onebot.get_message.side_effect = fetch
+        quotes = await bot._resolve_quoted_refs([100, 100, 200, 300, 400])
+        self.assertEqual([quote.message_id for quote in quotes], [200, 300, 400])
+        self.assertEqual(
+            [quote.text for quote in quotes],
+            ["引用内容 200", "引用内容 300", "引用内容 400"],
+        )
+        self.assertEqual(bot.onebot.get_message.await_count, 3)
+
 
 class QuotedHintTests(unittest.TestCase):
     def test_renders_delimited_block(self) -> None:
         self.assertEqual(Bot._quoted_hint("原文"), "\n\n[引用消息]\n原文")
+
+    def test_renders_source_message_id(self) -> None:
+        self.assertEqual(
+            Bot._quoted_hint("原文", message_id=777),
+            "\n\n[引用消息 777]\n原文",
+        )
 
     def test_empty_renders_nothing(self) -> None:
         self.assertEqual(Bot._quoted_hint(""), "")

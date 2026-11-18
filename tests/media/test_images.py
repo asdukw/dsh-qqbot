@@ -229,8 +229,42 @@ class DshPlaceholderTests(unittest.TestCase):
                 self.assertEqual(captured["get"], 555)
                 self.assertIn("[图片附件]", captured["prompt"])
                 self.assertIn("一只橘猫趴在键盘上", captured["prompt"])
-                self.assertIn("[引用消息]", captured["prompt"])
+                self.assertIn("[引用消息 555]", captured["prompt"])
                 self.assertIn("被引用的原话", captured["prompt"])
+            finally:
+                bot.memory.close()
+
+    def test_context_quote_reaches_prompt_when_trigger_has_no_quote(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = make_bot(tmp)
+            captured: dict = {}
+            self._wire_common(bot, captured)
+            bot.group_context.add(
+                7,
+                "甲",
+                "1",
+                user_id=2,
+                message_id=88,
+                reply_to=777,
+            )
+
+            class FakeOneBot:
+                async def get_message(self, message_id, timeout=3.0):
+                    captured["get"] = message_id
+                    return {"message": [
+                        {"type": "text", "data": {"text": "被引用的上下文原文"}},
+                    ]}
+
+            bot.onebot = FakeOneBot()
+            event = MessageEvent(
+                message_type="group", user_id=2, message_id=99,
+                text="[有人戳了戳你]", at_me=True, sender_name="甲", group_id=7,
+            )
+            try:
+                asyncio.run(bot._reply_dsh("group:7", event, event.text))
+                self.assertEqual(captured["get"], 777)
+                self.assertIn("[引用消息 777]", captured["prompt"])
+                self.assertIn("被引用的上下文原文", captured["prompt"])
             finally:
                 bot.memory.close()
 
@@ -273,7 +307,7 @@ class DshPlaceholderTests(unittest.TestCase):
                 asyncio.run(bot._reply_proactive("group:7", event))
                 self.assertIn("[图片附件]", captured["prompt"])
                 self.assertIn("一只橘猫趴在键盘上", captured["prompt"])
-                self.assertIn("[引用消息]", captured["prompt"])
+                self.assertIn("[引用消息 555]", captured["prompt"])
                 self.assertIn("被引用的原话", captured["prompt"])
             finally:
                 bot.memory.close()

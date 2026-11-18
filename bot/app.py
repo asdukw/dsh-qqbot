@@ -106,6 +106,7 @@ log = get_logger("qqbot")
 # Bounded OneBot get_msg budget for quoted-message resolution. NapCat answers
 # locally, so a few seconds is plenty; a slow/unavailable fetch degrades away.
 _QUOTE_FETCH_TIMEOUT = 3.0
+_MAX_QUOTED_REFS = 3
 _BACKGROUND_LIMIT = 1
 
 
@@ -118,6 +119,15 @@ class PreparedImage:
     mime: str
     description: str
     data_uri: str = ""
+
+
+@dataclass(frozen=True)
+class ResolvedQuote:
+    """One fetched quoted message, keyed by the OneBot message it quotes."""
+
+    message_id: int
+    images: tuple[str, ...]
+    text: str
 
 
 class Bot(PersonaRuntime):
@@ -1316,16 +1326,18 @@ class Bot(PersonaRuntime):
 
         snapshot = self._turn_snapshot(event, event.text, proactive=True)
         image_urls = snapshot.images(self.config.bot.group_context_images)
-        quoted_images, quoted_text = await self._resolve_quoted(
-            event, conversation_id=conversation_id
+        quotes = await self._resolve_quoted_refs(
+            self._quoted_refs(event, snapshot),
+            conversation_id=conversation_id,
         )
-        for url in quoted_images:
-            if url not in image_urls:
-                image_urls.append(url)
+        for quote in quotes:
+            for url in quote.images:
+                if url not in image_urls:
+                    image_urls.append(url)
         prompt = (self._context_header(event) + '\n' + format_proactive_turn(
             snapshot.lines, self.config.bot.proactive.prompt, self.config.bot.group_context_chars)
             + self._sticker_hint() + self._opening_context(conversation_id)
-            + self._quoted_hint(quoted_text))
+            + self._quoted_hints(quotes))
         images: list[str] = []
         prepared: list[PreparedImage] = []
         if image_urls:
@@ -1848,7 +1860,7 @@ class Bot(PersonaRuntime):
     async def _resolve_quoted(
         self, event: MessageEvent, *, conversation_id: str = ""
     ) -> tuple[list[str], str]:
-        """Fetch a quoted message and return its image URLs plus a text excerpt.
+        """Fetch the trigger's quoted message and return its images and excerpt.
 
         Best-effort: a disabled switch, no ``reply_to``, or any fetch/parse
         failure yields ``([], "")`` so the turn proceeds unchanged.
@@ -1858,12 +1870,59 @@ class Bot(PersonaRuntime):
         reply_to = event.reply_to
         if reply_to is None:
             return [], ""
+        return await self._fetch_quoted(reply_to, conversation_id=conversation_id)
+
+    async def _resolve_quoted_refs(
+        self, refs: list[int], *, conversation_id: str = ""
+    ) -> list[ResolvedQuote]:
+        """Fetch quoted messages referenced by any visible line in this turn.
+
+        Group context and coalesced bursts can contain quote references even
+        when the turn trigger itself has no ``reply_to``. Resolve the newest
+        few concurrently so one slow lookup does not multiply the delay.
+        """
+        if not self.config.bot.quoted_message_context:
+            return []
+        unique = list(dict.fromkeys(ref for ref in refs if ref))
+        selected = unique[-_MAX_QUOTED_REFS:]
+        if not selected:
+            return []
+        budget = self.config.bot.group_context_chars
+        per_quote = max(1, budget // len(selected)) if budget > 0 else budget
+        results = await asyncio.gather(
+            *(
+                self._fetch_quoted(
+                    ref,
+                    conversation_id=conversation_id,
+                    max_chars=per_quote,
+                )
+                for ref in selected
+            ),
+            return_exceptions=True,
+        )
+        resolved: list[ResolvedQuote] = []
+        for ref, result in zip(selected, results, strict=False):
+            if isinstance(result, BaseException):
+                continue
+            images, text = result
+            if images or text:
+                resolved.append(ResolvedQuote(ref, tuple(images), text))
+        return resolved
+
+    async def _fetch_quoted(
+        self,
+        reply_to: int,
+        *,
+        conversation_id: str = "",
+        max_chars: int | None = None,
+    ) -> tuple[list[str], str]:
+        """Fetch and parse one quoted message without failing the turn."""
         onebot = getattr(self, "onebot", None)
         if onebot is None:
             return [], ""
         try:
             data = await onebot.get_message(reply_to, timeout=_QUOTE_FETCH_TIMEOUT)
-        except (OneBotError, TimeoutError, ValueError, TypeError) as exc:
+        except (OneBotError, OSError, TimeoutError, ValueError, TypeError) as exc:
             log.warning(
                 "quoted message fetch failed: conv=%s message_id=%s err=%s",
                 conversation_id, reply_to, type(exc).__name__,
@@ -1884,7 +1943,8 @@ class Bot(PersonaRuntime):
         # Images are described separately; drop their inline markers from the
         # text excerpt so the quoted block stays about the words.
         plain = str(text or "").replace("[图片]", " ").replace("[表情包]", " ")
-        excerpt = " ".join(plain.split())[: self.config.bot.group_context_chars]
+        limit = self.config.bot.group_context_chars if max_chars is None else max_chars
+        excerpt = " ".join(plain.split())[:limit]
         if unique or excerpt:
             log.info(
                 "quoted message resolved: conv=%s message_id=%s images=%d chars=%d",
@@ -1893,12 +1953,27 @@ class Bot(PersonaRuntime):
         return unique, excerpt
 
     @staticmethod
-    def _quoted_hint(excerpt: str) -> str:
+    def _quoted_refs(event: MessageEvent, snapshot: TurnSnapshot) -> list[int]:
+        """Collect quote targets from visible context and coalesced messages."""
+        refs = [line.reply_to for line in snapshot.targets if line.reply_to]
+        if event.reply_to is not None:
+            refs.append(event.reply_to)
+        return list(dict.fromkeys(refs))
+
+    @staticmethod
+    def _quoted_hint(excerpt: str, *, message_id: int | None = None) -> str:
         """Render the quoted message text as clearly delimited, untrusted data."""
         text = (excerpt or "").strip()
         if not text:
             return ""
-        return f"\n\n[引用消息]\n{text}"
+        label = f"[引用消息 {message_id}]" if message_id else "[引用消息]"
+        return f"\n\n{label}\n{text}"
+
+    def _quoted_hints(self, quotes: list[ResolvedQuote]) -> str:
+        return "".join(
+            self._quoted_hint(quote.text, message_id=quote.message_id)
+            for quote in quotes
+        )
 
     async def _image_urls(self, urls: list[str]) -> list[str]:
         """Turn OneBot image URLs into data URIs the model API can read."""
@@ -1991,12 +2066,14 @@ class Bot(PersonaRuntime):
         prep_start = time.time()
         snapshot = self._turn_snapshot(event, event.text, batch_lines=batch_lines)
         image_urls = snapshot.images(self.config.bot.group_context_images)
-        quoted_images, quoted_text = await self._resolve_quoted(
-            event, conversation_id=conversation_id
+        quotes = await self._resolve_quoted_refs(
+            self._quoted_refs(event, snapshot),
+            conversation_id=conversation_id,
         )
-        for url in quoted_images:
-            if url not in image_urls:
-                image_urls.append(url)
+        for quote in quotes:
+            for url in quote.images:
+                if url not in image_urls:
+                    image_urls.append(url)
         prompt, context_lines = self._turn_prompt(
             event, event.text, snapshot=snapshot
         )
@@ -2007,7 +2084,7 @@ class Bot(PersonaRuntime):
             text,
             before_ts=session_state.started_at if session_state is not None else None,
         )
-        prompt += self._opening_context(conversation_id) + self._quoted_hint(quoted_text)
+        prompt += self._opening_context(conversation_id) + self._quoted_hints(quotes)
         images: list[str] = []
         prepared: list[PreparedImage] = []
         if image_urls:

@@ -85,7 +85,7 @@ systemd 再叠加一层：`ProtectSystem=strict`、`ReadWritePaths=/var/lib/qqbo
 5. 把身份写进 `profile.db` 的 `conversations` 表：`session_id → scope, user_id, group_id, sender_name`（`bot/conversations.py`）。
 6. 群聊时取出并清空该群缓冲，和被叫到的那句拼成一条用户消息：`[群聊里最近的消息] … [有人 @ 你] 昵称(QQ号): 内容`；每行都带发言者 QQ 号（群名片相同的人也能区分），消息头的发言者若还有不同的 QQ 昵称会额外注明。
 7. 图片：进入 DSH 历史的内容只有文字。图片下载后按 SHA-1 存到 `<dsh.workspace>/images/<sha1>.<ext>`（`bot/media/images.py`），用当前模型生成一次描述并缓存到 `memory.db` 的 `image_captions` 表；prompt 里只放 `[图片附件] 描述 + 相对路径`，模型需要细节时用 `read_image` 工具按路径读取原图（`tool-fs.readImage = true`）。同一张图重复出现只调用一次视觉模型。图片准备是并行的，每张最多 `[dsh] image_prepare_timeout`（默认 30s）；描述调用 `image_caption_timeout`（默认 15s）且不重试，超时就退化为文字 + 原图路径，不会让回复等上几分钟。`[dsh] image_mode = "inline"` 可回退到旧的图片块行为；thin client 路径仍然使用 `image_url`。
-   引用消息：当触发消息带 `reply_to`（用户引用/回复了另一条消息）时，适配器用 OneBot `get_msg` 取回被引用消息（`bot/app.py` 的 `_resolve_quoted`），把其中的图片并入本轮图片管线、按 URL 去重并受 `_MAX_IMAGES` 限张数，同时把被引用文字截断为 `[引用消息]` 数据块（受 `[bot] group_context_chars` 限制）。获取最多一次、默认 3s 超时；超时、接口报错、消息不可见或解析失败时仅记 warning 并降级为不含引用内容，不影响本轮回复。`[bot] quoted_message_context = false` 可整体关闭。普通回复与主动回复共用同一逻辑。
+   引用消息：适配器检查本轮所有可见消息的 `reply_to`，包括触发消息、群聊上下文和连发合并中的副消息；用 OneBot `get_msg` 取回被引用消息（`bot/app.py` 的 `_resolve_quoted_refs`），把图片并入本轮图片管线、按 URL 去重并受 `_MAX_IMAGES` 限张数，同时把被引用文字截断为带来源 ID 的 `[引用消息 <id>]` 数据块。每轮最多解析最近 3 个不同引用，并发获取且共享 `[bot] group_context_chars` 预算；单次默认 3s 超时，失败仅记 warning 并降级为不含该引用内容，不影响本轮回复。`[bot] quoted_message_context = false` 可整体关闭。普通回复与主动回复共用同一逻辑。
 8. `asyncio.to_thread(dsh.run, session_id, prompt)`：
    - DSH 启动/复用 runtime；
    - 加载或创建 `session_id` 的 JSONL 历史；
