@@ -230,6 +230,17 @@ class InteractionTests(unittest.IsolatedAsyncioTestCase):
         await self.call({'message_id': '101', 'text': cq})
         self.assertEqual(self.lease.sent_texts[-1], cq)
 
+    async def test_markdown_becomes_plain_text_before_delivery(self):
+        result = await self.call({
+            'message_id': '101',
+            'text': '## 结果\n**已经**处理好了\n- 第一项\n- 第二项',
+        })
+        self.assertEqual(result['status'], 'sent')
+        self.assertEqual(
+            self.lease.sent_texts[-1],
+            '结果\n已经处理好了\n• 第一项\n• 第二项',
+        )
+
     async def test_three_text_and_six_total_actions_are_claimed(self):
         for i in range(3):
             await self.call({'message_id': '101', 'text': f'text-{i}'})

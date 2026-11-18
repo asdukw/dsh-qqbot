@@ -14,6 +14,14 @@ DEFAULT_SYSTEM = (
     "回复自然、口语化，长度适中，符合角色设定。"
 )
 
+PLAIN_TEXT_PROMPT = (
+    "[输出格式]\n"
+    "QQ 消息只显示纯文本，不渲染 Markdown。除系统明确要求用 ```schedule 控制块表达赛程外，"
+    "不要输出 Markdown 标记：不要用 # 标题、**粗体**、*斜体*、`行内代码`、代码围栏、"
+    "Markdown 链接/图片、表格或分隔线。分点可用“1. ”或“• ”，链接直接粘贴完整 URL，"
+    "用自然换行保持可读性。"
+)
+
 _MACRO_RE = re.compile(r"\{\{\s*(char|user|time|date|weekday|isotime|original)\s*\}\}", re.IGNORECASE)
 
 

@@ -22,6 +22,7 @@ from interaction.group_context import GroupContextBuffer  # noqa: E402
 from main import AppConfig, Bot, build_dsh_system_prompt  # noqa: E402
 from memory.store import Memory  # noqa: E402
 from onebot import MessageEvent, OneBotError, OneBotRejected  # noqa: E402
+from prompt import PLAIN_TEXT_PROMPT  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
 
@@ -197,6 +198,8 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         prompt = build_dsh_system_prompt()
         self.assertEqual(prompt.count('[内容范围]'), 1)
         self.assertIn(SAFE_PROMPT, prompt)
+        self.assertIn(PLAIN_TEXT_PROMPT, prompt)
+        self.assertIn('[输出格式]', prompt)
         self.assertIn('[会话隔离]', prompt)
 
     async def test_unknown_announcement_never_binds_or_auto_replays(self) -> None:

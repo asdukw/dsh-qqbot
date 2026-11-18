@@ -18,6 +18,7 @@ from log_context import get_logger
 from models import ModelRecord, ModelRegistry, dsh_effort
 from onebot import OneBotConfig
 from proactive import DEFAULT_PROMPT, ProactiveSettings
+from prompt import PLAIN_TEXT_PROMPT
 from story.models import StorySettings
 from video.video_resolver import VideoSettings
 
@@ -673,7 +674,8 @@ def make_llm_client(config: AppConfig, record: ModelRecord) -> LLMClient:
 
 def build_dsh_system_prompt() -> str:
     return (
-        SAFE_PROMPT + "\n\n[会话隔离]\n角色与世界设定由当前会话专属段提供，不使用其他会话或旧角色作为当前身份。"
+        SAFE_PROMPT + "\n\n" + PLAIN_TEXT_PROMPT
+        + "\n\n[会话隔离]\n角色与世界设定由当前会话专属段提供，不使用其他会话或旧角色作为当前身份。"
         + "\n\n[上下文说明]\n每一轮消息开头会给出当前时间、会话和发言者；时间和说话人以那一行为准。"
         + "\n\n[联网与赛程]\n有时效性的问题（赛事赛程、新闻、版本改动等）先用 web_search；需要网页正文再用 web_fetch。回答赛程/日程时不要写散文，改为只输出一个 ```schedule 代码块，内容是 JSON："
           '{"event":"赛事名","matches":[{"stage":"瑞士轮","start_time":"2026-10-24T01:00:00+08:00","team_a":"GEN","team_b":"IG","best_of":1}]}'

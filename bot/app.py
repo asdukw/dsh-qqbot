@@ -38,7 +38,7 @@ from config import (
 )
 from content_policy import SAFE_PROMPT, require_safe
 from conversations import ConversationStore
-from core.text import split_text
+from core.text import qq_plain_text, split_text
 from daily import (
     DailyStore,
 )
@@ -79,7 +79,7 @@ from onebot import (
     parse_message_segments,
 )
 from proactive import ProactivePolicy
-from prompt import build_messages
+from prompt import PLAIN_TEXT_PROMPT, build_messages
 from reply_queue import PendingReply, ReplyBatch, ReplyQueue
 from schedule import extract_schedule, render_schedule
 from sessions import SessionStore
@@ -693,7 +693,10 @@ class Bot(PersonaRuntime):
         self.task_handler.start_scheduler()
 
     async def _send_to_chat(self, chat_type: str, chat_id: int, text: str) -> None:
+        text = qq_plain_text(text)
         require_safe(text)
+        if not text:
+            return
         if chat_type == "group":
             data = await self.onebot.send_group(chat_id, text)
             self._remember_own_message(chat_id, int(data.get("message_id") or 0))
@@ -925,6 +928,7 @@ class Bot(PersonaRuntime):
             reply = await self._handle_task_management(event, reply, *management)
         reply, wants_voice = extract_voice_marker(reply)
         visible, hint = extract_sticker_marker(reply)
+        visible = require_safe(qq_plain_text(visible))
         spoken = spoken_text(visible)
         if not visible.strip() and hint is None and not allow_silent:
             # A model can emit only hidden markers; do not leave the user with
@@ -2172,7 +2176,9 @@ class Bot(PersonaRuntime):
             max_history_chars=self.config.bot.max_history_chars,
         )
         if messages:
-            messages[0]['content'] += chr(10) * 2 + SAFE_PROMPT
+            messages[0]['content'] += (
+                chr(10) * 2 + PLAIN_TEXT_PROMPT + chr(10) * 2 + SAFE_PROMPT
+            )
 
         log.info(
             "replying: conv=%s user=%s chars=%d history=%d lore=%d",
@@ -2214,6 +2220,7 @@ class Bot(PersonaRuntime):
     async def _send_interaction_receipt(self, conversation: str, text: str,
                                         reply_to: int | None, user_ids: tuple[int, ...],
                                         timeout: float) -> dict:
+        text = qq_plain_text(text)
         require_safe(text)
         scope, separator, chat = conversation.partition(':')
         if not separator or scope not in ('group', 'private') or not chat.isdecimal() or int(chat) <= 0:
@@ -2245,6 +2252,7 @@ class Bot(PersonaRuntime):
         return result
 
     async def _send(self, event: MessageEvent, text: str) -> None:
+        text = qq_plain_text(text)
         require_safe(text)
         if not text:
             return

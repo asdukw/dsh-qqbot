@@ -178,3 +178,138 @@ def split_text(text: str, limit: int) -> list[str]:
             chunks.append(chunk)
         text = text[cut:].strip()
     return chunks
+
+
+_FENCE_RE = re.compile(
+    r"^[ \t]*(`{3,}|~{3,})[^\n]*\n(.*?)^[ \t]*\1[ \t]*$",
+    re.MULTILINE | re.DOTALL,
+)
+_SINGLE_LINE_FENCE_RE = re.compile(r"(`{3,}|~{3,})([^\n]*?)\1")
+_STRAY_FENCE_RE = re.compile(
+    r"^[ \t]*(?:`{3,}|~{3,})[A-Za-z0-9_+.-]*[ \t]*$", re.MULTILINE
+)
+_INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+_LINK_RE = re.compile(
+    r"!?\[([^\]\n]*)\]\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+['\"][^'\"]*['\"])?\s*\)"
+)
+_AUTOLINK_RE = re.compile(r"<((?:https?://|mailto:)[^>\s]+)>", re.IGNORECASE)
+_URL_RE = re.compile(r"https?://[^\s<>()（）]+", re.IGNORECASE)
+_TABLE_SEPARATOR_RE = re.compile(
+    r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$"
+)
+_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t]+|$)")
+_BLOCKQUOTE_RE = re.compile(r"^[ \t]{0,3}(?:>[ \t]+)+")
+_HORIZONTAL_RULE_RE = re.compile(
+    r"^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$"
+)
+_TASK_ITEM_RE = re.compile(r"^[ \t]*[-+*][ \t]+\[([ xX])\][ \t]+")
+_BULLET_RE = re.compile(r"^[ \t]*[-+*][ \t]+")
+_INLINE_MARKUP = (
+    (re.compile(
+        r"(?<![A-Za-z0-9*])\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*(?![A-Za-z0-9*])"
+    ), r"\1"),
+    (re.compile(
+        r"(?<![A-Za-z0-9*])\*\*(?=\S)(.+?)(?<=\S)\*\*(?![A-Za-z0-9*])"
+    ), r"\1"),
+    (re.compile(r"(?<!~)~~(?=\S)(.+?)(?<=\S)~~(?!~)"), r"\1"),
+    (re.compile(
+        r"(?<![A-Za-z0-9*])\*(?=\S)(.+?)(?<=\S)\*(?![A-Za-z0-9*])"
+    ), r"\1"),
+)
+
+
+def qq_plain_text(text: str) -> str:
+    """Convert common Markdown markup to readable QQ plain text.
+
+    QQ does not render Markdown. Code is kept verbatim inside placeholders so
+    formatting characters in code are not mistaken for emphasis. The
+    conversion is intentionally conservative: it removes presentation markup,
+    not the author's words or URLs.
+    """
+    if not text:
+        return ""
+
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    protected: list[str] = []
+
+    def protect(value: str) -> str:
+        protected.append(value)
+        return f"\ue000{len(protected) - 1}\ue001"
+
+    text = _FENCE_RE.sub(lambda match: protect(match.group(2).strip("\n")), text)
+    text = _SINGLE_LINE_FENCE_RE.sub(
+        lambda match: protect(match.group(2).strip()), text
+    )
+    text = _STRAY_FENCE_RE.sub("", text)
+    text = _INLINE_CODE_RE.sub(lambda match: protect(match.group(1)), text)
+    text = _LINK_RE.sub(_replace_link, text)
+    text = _AUTOLINK_RE.sub(r"\1", text)
+    text = _URL_RE.sub(lambda match: protect(match.group(0)), text)
+    text = _format_tables(text)
+
+    lines: list[str] = []
+    for line in text.split("\n"):
+        line = _HEADING_RE.sub("", line)
+        line = _BLOCKQUOTE_RE.sub("", line)
+        if _HORIZONTAL_RULE_RE.fullmatch(line):
+            continue
+        task = _TASK_ITEM_RE.match(line)
+        if task is not None:
+            marker = "☑" if task.group(1).lower() == "x" else "☐"
+            line = marker + " " + line[task.end():]
+        elif _BULLET_RE.match(line):
+            line = _BULLET_RE.sub("• ", line, count=1)
+        lines.append(line.rstrip())
+
+    text = "\n".join(lines)
+    for pattern, replacement in _INLINE_MARKUP:
+        text = pattern.sub(replacement, text)
+
+    collapsed: list[str] = []
+    for line in text.split("\n"):
+        if not line.strip():
+            if collapsed and collapsed[-1]:
+                collapsed.append("")
+            continue
+        collapsed.append(line)
+    text = "\n".join(collapsed).strip()
+
+    for index, value in enumerate(protected):
+        text = text.replace(f"\ue000{index}\ue001", value)
+    return text.strip()
+
+
+def _replace_link(match: re.Match[str]) -> str:
+    label = match.group(1).strip()
+    url = match.group(2).strip()
+    if url.startswith("<") and url.endswith(">"):
+        url = url[1:-1].strip()
+    return f"{label}（{url}）" if label and label != url else url
+
+
+def _format_tables(text: str) -> str:
+    """Render simple Markdown tables as aligned plain-text rows."""
+    rows = text.split("\n")
+    output: list[str] = []
+    index = 0
+    while index < len(rows):
+        row = rows[index]
+        if (
+            index + 1 < len(rows)
+            and "|" in row
+            and _TABLE_SEPARATOR_RE.fullmatch(rows[index + 1])
+        ):
+            output.append(_table_cells(row))
+            index += 2
+            while index < len(rows) and "|" in rows[index] and rows[index].strip():
+                output.append(_table_cells(rows[index]))
+                index += 1
+            continue
+        output.append(row)
+        index += 1
+    return "\n".join(output)
+
+
+def _table_cells(row: str) -> str:
+    cells = (cell.strip() for cell in row.strip().strip("|").split("|"))
+    return "  ".join(cell for cell in cells if cell)

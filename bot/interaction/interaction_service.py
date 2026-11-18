@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from content_policy import require_safe
+from core.text import qq_plain_text
 from media.stickers import extract_sticker_marker
 from onebot import OneBotRejected
 from schedule import extract_schedule, render_schedule
@@ -76,6 +77,7 @@ def _safe_text(value: Any, max_chars: int) -> str:
         text = '\n\n'.join(part for part in (outer, render_schedule(schedule)) if part)
     elif outer != text:
         raise ValueError('invalid schedule; use ordinary visible text')
+    text = qq_plain_text(text)
     require_safe(text)
     _reject_markers(text)
     if not text.strip() or len(text) > max_chars:

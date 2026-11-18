@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from config import TZ, AppConfig
-from core.text import split_text
+from core.text import qq_plain_text, split_text
 from daily import DailyReporter, DailyStore, DayStats, write_commentary
 from log_context import get_logger
 from onebot import MessageEvent
@@ -66,6 +66,7 @@ class DailyHandler:
         )
 
     async def send_daily(self, chat_type: str, chat_id: int, text: str) -> None:
+        text = qq_plain_text(text)
         for chunk in split_text(text, self.config.bot.max_reply_chars):
             await self.send_to_chat(chat_type, chat_id, chunk)
             await asyncio.sleep(0.35)
