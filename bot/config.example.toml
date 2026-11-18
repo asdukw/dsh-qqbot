@@ -245,6 +245,14 @@ group_context_images = 2
 # When a message quotes/replies to another message, fetch the quoted message so
 # its images (and a short text excerpt) reach the model. Fails soft.
 quoted_message_context = true
+# Direct-message bursts are merged into one reply turn. The initial window
+# catches double-sends; messages arriving during generation join the next turn.
+coalesce_seconds = 0.4
+coalesce_max_messages = 10
+coalesce_max_chars = 12000
+# Proactive replies skip when no background slot is free within this window.
+# Scheduled tasks and daily reports wait instead of dropping their work.
+background_queue_timeout = 3.0
 
 # Proactive group replies: join the conversation without being @-mentioned.
 [bot.proactive]

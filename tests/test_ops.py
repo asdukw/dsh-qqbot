@@ -97,5 +97,16 @@ class AlertTests(unittest.TestCase):
             alert.STATE = original
 
 
+class DeployTests(unittest.TestCase):
+    def test_heartbeat_units_are_installed_and_enabled(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        install = (root / "deploy" / "install-bot.sh").read_text(encoding="utf-8")
+        self.assertIn("qqbot-heartbeat.service", install)
+        self.assertIn("qqbot-heartbeat.timer", install)
+        self.assertIn("enable --now qqbot-heartbeat.timer", install)
+        self.assertTrue((root / "deploy" / "qqbot-heartbeat.service").is_file())
+        self.assertTrue((root / "deploy" / "qqbot-heartbeat.timer").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

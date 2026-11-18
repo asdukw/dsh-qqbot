@@ -97,6 +97,12 @@ systemd 再叠加一层：`ProtectSystem=strict`、`ReadWritePaths=/var/lib/qqbo
 10. 用户消息和助手回复同时写入本地 SQLite `messages` 表，仅作审计。
 11. DSH 回复处理结束记录 `rid=... reply processing finished: conv=... queue=... prep=... dsh=... total=...`，直连 LLM 和主动回复也有相应结束日志；这不是全部内容已送达的证明，发送失败另记 ERROR。在锁/信号量上等待超过 3 秒会额外打一条 warning，便于定位排队、图片准备或 DSH 生成造成的延迟。
 
+### 回复调度与消息合并
+
+- 私聊和群聊 @ 进入按会话隔离的 `ReplyQueue`。第一条消息等待 `[bot] coalesce_seconds`（默认 0.4s）收集连发；模型生成期间到达的消息合并到下一轮，一次最多 `coalesce_max_messages` 条 / `coalesce_max_chars` 字符。合并后的每条消息仍保留真实 `message_id`，互动工具可以引用其中任意一条。
+- 直接回复使用共享的 3 个模型槽位。主动接话额外受 `_background` 信号量限制为 1 并发，最多占用一个槽位，因此即使后台接话很忙，仍保留至少两个槽位给 @/私聊。主动接话等待 `[bot] background_queue_timeout`（默认 3s）仍拿不到槽位就跳过；日报和定时任务不丢弃，会继续等待。
+- 命令和剧情选项仍走原有快速路径，不进入消息合并队列。
+
 ## 自主互动工具与可信目标快照
 
 `dsh/interaction-tools.mjs` 注册 `reply_to_others(message_id,text,user_ids?)`、`mention_others(user_ids,text)`、`react_to_others(message_id,emoji_id)`。工具由 agent 按语境自主选择，不继承角色卡管理员门槛或视频发送的逐次明确请求门槛。群聊在原有正常/主动回复策略入场后可用三者；私聊仅引用/reaction；定时、日报、戳一戳等合成轮次不获得 lease，DSH 关闭时不额外引入 tool-call loop。

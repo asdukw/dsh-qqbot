@@ -57,6 +57,15 @@ class BotSection:
     # Fetch the quoted/replied message and fold its images (and a text excerpt)
     # into the turn so the model can see what was quoted.
     quoted_message_context: bool = True
+    # Bursts of direct messages are merged into one turn. The short initial
+    # window catches double-sends; later messages arriving during generation
+    # are merged into the next turn instead of each starting a model call.
+    coalesce_seconds: float = 0.4
+    coalesce_max_messages: int = 10
+    coalesce_max_chars: int = 12000
+    # Proactive replies give up after this wait. Scheduled tasks and daily
+    # reports keep waiting because dropping them would lose user-visible work.
+    background_queue_timeout: float = 3.0
     # Privileged QQ numbers (ADMIN_QQ_IDS, comma/space separated).
     admin_qq_ids: tuple[int, ...] = ()
     # Heuristic proactive group replies (see [bot.proactive]).
@@ -561,6 +570,18 @@ def load_config(path: str | Path) -> AppConfig:
                 0, min(4, int(bot_raw.get("group_context_images", 2)))
             ),
             quoted_message_context=bool(bot_raw.get("quoted_message_context", True)),
+            coalesce_seconds=max(
+                0.0, min(5.0, float(bot_raw.get("coalesce_seconds", 0.4)))
+            ),
+            coalesce_max_messages=max(
+                1, min(30, int(bot_raw.get("coalesce_max_messages", 10)))
+            ),
+            coalesce_max_chars=max(
+                1000, min(40000, int(bot_raw.get("coalesce_max_chars", 12000)))
+            ),
+            background_queue_timeout=max(
+                0.1, min(30.0, float(bot_raw.get("background_queue_timeout", 3.0)))
+            ),
             admin_qq_ids=admin_qq_ids,
             proactive=proactive,
         ),

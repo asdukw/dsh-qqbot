@@ -11,7 +11,7 @@ import signal
 import sqlite3
 import time
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -52,6 +52,7 @@ from interaction.group_context import (
     GroupContextBuffer,
     GroupLine,
     TurnSnapshot,
+    format_group_batch,
     format_group_turn,
     format_proactive_turn,
     render_line,
@@ -79,6 +80,7 @@ from onebot import (
 )
 from proactive import ProactivePolicy
 from prompt import build_messages
+from reply_queue import PendingReply, ReplyBatch, ReplyQueue
 from schedule import extract_schedule, render_schedule
 from sessions import SessionStore
 from story.runtime import StoryRuntime
@@ -104,6 +106,7 @@ log = get_logger("qqbot")
 # Bounded OneBot get_msg budget for quoted-message resolution. NapCat answers
 # locally, so a few seconds is plenty; a slow/unavailable fetch degrades away.
 _QUOTE_FETCH_TIMEOUT = 3.0
+_BACKGROUND_LIMIT = 1
 
 
 @dataclass(frozen=True)
@@ -217,6 +220,10 @@ class Bot(PersonaRuntime):
         self._locks: dict[str, asyncio.Lock] = {}
         self._GLOBAL_LIMIT = 3
         self._global = asyncio.Semaphore(self._GLOBAL_LIMIT)
+        # Proactive work may use one of the three model slots, leaving two for
+        # direct @/private replies even during a busy group conversation.
+        self._background = asyncio.Semaphore(_BACKGROUND_LIMIT)
+        self._reply_queues: dict[str, ReplyQueue] = {}
         self._card: CharacterCard | None = None
         self._card_sig: tuple | None = None
         self._card_lock = asyncio.Lock()
@@ -272,9 +279,44 @@ class Bot(PersonaRuntime):
         )
 
     @asynccontextmanager
-    async def _slot(self, conversation_id: str):
-        """Serialize work per conversation under the global concurrency cap."""
+    async def _interactive_slot(self, conversation_id: str):
+        """Serialize a direct reply under the shared model concurrency cap."""
         async with self._locks.setdefault(conversation_id, asyncio.Lock()), self._global:
+            yield
+
+    @asynccontextmanager
+    async def _background_slot(
+        self, conversation_id: str, *, wait_seconds: float | None = None
+    ):
+        """Serialize background work while reserving slots for direct replies.
+
+        Scheduled tasks and daily reports wait for capacity. Opportunistic
+        proactive turns pass a short timeout and are dropped instead of making
+        an @ reply queue behind them.
+        """
+        lock = self._locks.setdefault(conversation_id, asyncio.Lock())
+        background = getattr(self, "_background", None)
+        if background is None:
+            background = self._background = asyncio.Semaphore(_BACKGROUND_LIMIT)
+        stack = AsyncExitStack()
+        try:
+            if wait_seconds is None:
+                await stack.enter_async_context(lock)
+                await stack.enter_async_context(background)
+                await stack.enter_async_context(self._global)
+            else:
+                async with asyncio.timeout(wait_seconds):
+                    await stack.enter_async_context(lock)
+                    await stack.enter_async_context(background)
+                    await stack.enter_async_context(self._global)
+            yield
+        finally:
+            await stack.aclose()
+
+    @asynccontextmanager
+    async def _slot(self, conversation_id: str):
+        """Background slot used by scheduled tasks and daily reports."""
+        async with self._background_slot(conversation_id):
             yield
 
     def is_admin(self, user_id: int) -> bool:
@@ -417,19 +459,88 @@ class Bot(PersonaRuntime):
         else:
             return
 
+        await self._enqueue_reply(conversation_id, event, text, received)
+
+    def _reply_busy(self, conversation_id: str) -> bool:
+        lock = self._locks.get(conversation_id)
+        queues = getattr(self, "_reply_queues", None) or {}
+        queue = queues.get(conversation_id)
+        return bool((lock is not None and lock.locked()) or (queue is not None and queue.active))
+
+    async def _enqueue_reply(
+        self, conversation_id: str, event: MessageEvent, text: str, received: float
+    ) -> None:
+        queues = getattr(self, "_reply_queues", None)
+        if queues is None:
+            queues = self._reply_queues = {}
+        queue = queues.get(conversation_id)
+        if queue is None:
+            queue = queues[conversation_id] = ReplyQueue(
+                max_messages=self.config.bot.coalesce_max_messages,
+                max_chars=self.config.bot.coalesce_max_chars,
+            )
+        if not queue.enqueue(PendingReply(event, text, received)):
+            log.debug(
+                "reply coalesced: conv=%s pending=%d",
+                conversation_id, queue.pending_count,
+            )
+            return
+        try:
+            delay = max(0.0, float(self.config.bot.coalesce_seconds))
+            if delay:
+                await asyncio.sleep(delay)
+            while True:
+                batch = queue.drain()
+                if batch is None:
+                    if queue.finish():
+                        if queues.get(conversation_id) is queue:
+                            queues.pop(conversation_id, None)
+                        return
+                    continue
+                await self._process_reply_batch(conversation_id, batch)
+                if queue.has_pending and delay:
+                    await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            queue.abort()
+            raise
+        except Exception:  # noqa: BLE001 - abort the queue, then surface the error
+            log.exception("reply queue failed: conv=%s", conversation_id)
+            queue.abort()
+            raise
+        finally:
+            if not queue.active and queues.get(conversation_id) is queue:
+                queues.pop(conversation_id, None)
+
+    async def _process_reply_batch(self, conversation_id: str, batch: ReplyBatch) -> None:
         await self._maybe_reload_model()
-        lock = self._locks.setdefault(conversation_id, asyncio.Lock())
-        async with lock, self._global:
-            queued = time.time() - received
+        async with self._interactive_slot(conversation_id):
+            queued = time.time() - batch.received_at
             if queued >= 3.0:
                 log.warning(
-                    "reply queued %.1fs: conv=%s", queued, conversation_id
+                    "reply queued %.1fs: conv=%s messages=%d",
+                    queued, conversation_id, len(batch),
                 )
-            deferred = await self._reply(conversation_id, event, text)
+            if batch.coalesced:
+                log.info(
+                    "coalesced reply turn: conv=%s messages=%d chars=%d",
+                    conversation_id, len(batch), len(batch.text),
+                )
+            if batch.lines[:-1]:
+                deferred = await self._reply(
+                    conversation_id,
+                    batch.trigger,
+                    batch.text,
+                    batch_lines=batch.lines[:-1],
+                )
+            else:
+                deferred = await self._reply(
+                    conversation_id, batch.trigger, batch.text
+                )
         if deferred is not None:
             service = getattr(self, 'card_service', None)
             if service is not None:
                 # Reacquire only for the final synchronous token check/publication.
+                lock = self._locks.setdefault(conversation_id, asyncio.Lock())
                 async with lock:
                     try:
                         service.commit(deferred)
@@ -865,7 +976,14 @@ class Bot(PersonaRuntime):
             return f"[群聊 {event.group_id} | 当前时间 {now} | 发言者 {who}]"
         return f"[私聊 | 当前时间 {now} | 用户 {who}]"
 
-    def _turn_snapshot(self, event: MessageEvent, text: str, *, proactive: bool = False) -> TurnSnapshot:
+    def _turn_snapshot(
+        self,
+        event: MessageEvent,
+        text: str,
+        *,
+        proactive: bool = False,
+        batch_lines: tuple[GroupLine, ...] = (),
+    ) -> TurnSnapshot:
         current = GroupLine(event.sender_name, text, tuple(event.images), event.user_id,
                             event.message_id, event.reply_to)
         captured: tuple[GroupLine, ...] = ()
@@ -880,18 +998,44 @@ class Bot(PersonaRuntime):
             else:
                 lines = captured
             return TurnSnapshot(captured, visible_lines(lines, self.config.bot.group_context_chars))
-        lines = tuple(line for line in captured if not current.message_id or line.message_id != current.message_id)
-        return TurnSnapshot(captured, visible_lines(lines, self.config.bot.group_context_chars), current)
+        batch_ids = {line.message_id for line in batch_lines if line.message_id}
+        lines = tuple(
+            line
+            for line in captured
+            if (not current.message_id or line.message_id != current.message_id)
+            and line.message_id not in batch_ids
+        )
+        return TurnSnapshot(
+            captured,
+            visible_lines(lines, self.config.bot.group_context_chars),
+            current,
+            batch_lines,
+        )
 
     def _turn_prompt(self, event: MessageEvent, text: str, *, snapshot: TurnSnapshot | None = None) -> tuple[str, int]:
         """Use exactly the snapshot also supplied to the interaction bridge."""
         snapshot = snapshot or self._turn_snapshot(event, text)
         if event.message_type == 'group' and event.group_id is not None:
-            body = format_group_turn(snapshot.lines, event.sender_name, text,
-                                     self.config.bot.group_context_chars, user_id=event.user_id,
-                                     message_id=event.message_id, reply_to=event.reply_to)
+            if snapshot.extra_currents:
+                current_lines = (
+                    *snapshot.extra_currents,
+                    *((snapshot.current,) if snapshot.current else ()),
+                )
+                body = format_group_batch(
+                    snapshot.lines,
+                    current_lines,
+                    self.config.bot.group_context_chars,
+                )
+            else:
+                body = format_group_turn(snapshot.lines, event.sender_name, text,
+                                         self.config.bot.group_context_chars, user_id=event.user_id,
+                                         message_id=event.message_id, reply_to=event.reply_to)
         else:
-            body = render_line(snapshot.current) if snapshot.current else text
+            currents = (
+                *snapshot.extra_currents,
+                *((snapshot.current,) if snapshot.current else ()),
+            )
+            body = '\n'.join(map(render_line, currents)) if currents else text
         return (self._context_header(event) + '\n' + body + self._sticker_hint()
                 + self._task_hint(event) + self._voice_hint(), len(snapshot.lines))
 
@@ -1096,24 +1240,35 @@ class Bot(PersonaRuntime):
         context_count = len(
             self.group_context.peek(event.group_id, self.config.bot.group_context_messages)
         )
-        lock = self._locks.setdefault(conversation_id, asyncio.Lock())
         if not self.proactive.should_reply(
-            event.group_id, text, context_count, now, hour, locked=lock.locked()
+            event.group_id, text, context_count, now, hour,
+            locked=self._reply_busy(conversation_id),
         ):
             return
-        async with lock, self._global:
-            # Waiting for the lock may have consumed quota or crossed a
-            # cooldown; re-check everything except the random gate.
-            now = time.time()
-            context_count = len(
-                self.group_context.peek(event.group_id, self.config.bot.group_context_messages)
-            )
-            if not self.proactive.should_reply(
-                event.group_id, text, context_count, now, datetime.now(TZ).hour,
-                rng=lambda: 0.0,
+        try:
+            async with self._background_slot(
+                conversation_id,
+                wait_seconds=max(0.1, float(self.config.bot.background_queue_timeout)),
             ):
-                return
-            await self._reply_proactive(conversation_id, event)
+                # Waiting for the slot may have consumed quota or crossed a
+                # cooldown; re-check everything except the random gate.
+                now = time.time()
+                context_count = len(
+                    self.group_context.peek(
+                        event.group_id, self.config.bot.group_context_messages
+                    )
+                )
+                if not self.proactive.should_reply(
+                    event.group_id, text, context_count, now, datetime.now(TZ).hour,
+                    rng=lambda: 0.0,
+                ):
+                    return
+                await self._reply_proactive(conversation_id, event)
+        except TimeoutError:
+            log.info(
+                "proactive skipped: background capacity busy conv=%s",
+                conversation_id,
+            )
 
     @request_context
     async def force_proactive(self, event: MessageEvent) -> None:
@@ -1136,8 +1291,7 @@ class Bot(PersonaRuntime):
                 reply_to=event.reply_to,
             )
         await self._maybe_reload_model()
-        lock = self._locks.setdefault(conversation_id, asyncio.Lock())
-        async with lock, self._global:
+        async with self._background_slot(conversation_id):
             await self._reply_proactive(conversation_id, event)
 
     @request_context
@@ -1293,18 +1447,38 @@ class Bot(PersonaRuntime):
                 self._global.release()
 
     @request_context
-    async def _reply(self, conversation_id: str, event: MessageEvent, text: str) -> DeferredCardSwitch | None:
+    async def _reply(
+        self,
+        conversation_id: str,
+        event: MessageEvent,
+        text: str,
+        *,
+        batch_lines: tuple[GroupLine, ...] = (),
+    ) -> DeferredCardSwitch | None:
         if self.dsh is None:
-            await self._reply_llm(conversation_id, event, text)
+            if batch_lines:
+                await self._reply_llm(
+                    conversation_id, event, text, batch_lines=batch_lines
+                )
+            else:
+                await self._reply_llm(conversation_id, event, text)
             return None
+        if batch_lines:
+            return await self._reply_dsh(
+                conversation_id, event, text, batch_lines=batch_lines
+            )
         return await self._reply_dsh(conversation_id, event, text)
 
-    def _turn_images(self, event: MessageEvent) -> list[str]:
+    def _turn_images(
+        self, event: MessageEvent, batch_lines: tuple[GroupLine, ...] = ()
+    ) -> list[str]:
         """Images this turn should see: its own plus recent ones from the group.
 
         Call this before _turn_prompt(), which drains the group buffer.
         """
         urls = list(event.images)
+        for line in batch_lines:
+            urls.extend(line.images)
         if event.message_type == "group" and event.group_id is not None:
             urls.extend(
                 self.group_context.images(
@@ -1782,7 +1956,14 @@ class Bot(PersonaRuntime):
         return captions
 
     @request_context
-    async def _reply_dsh(self, conversation_id: str, event: MessageEvent, text: str) -> DeferredCardSwitch | None:
+    async def _reply_dsh(
+        self,
+        conversation_id: str,
+        event: MessageEvent,
+        text: str,
+        *,
+        batch_lines: tuple[GroupLine, ...] = (),
+    ) -> DeferredCardSwitch | None:
         dsh = self.dsh
         if dsh is None:
             return
@@ -1804,7 +1985,7 @@ class Bot(PersonaRuntime):
         # the model sees a description plus a path, not an image block that
         # would be replayed from the session on every later turn.
         prep_start = time.time()
-        snapshot = self._turn_snapshot(event, text)
+        snapshot = self._turn_snapshot(event, event.text, batch_lines=batch_lines)
         image_urls = snapshot.images(self.config.bot.group_context_images)
         quoted_images, quoted_text = await self._resolve_quoted(
             event, conversation_id=conversation_id
@@ -1812,7 +1993,9 @@ class Bot(PersonaRuntime):
         for url in quoted_images:
             if url not in image_urls:
                 image_urls.append(url)
-        prompt, context_lines = self._turn_prompt(event, text, snapshot=snapshot)
+        prompt, context_lines = self._turn_prompt(
+            event, event.text, snapshot=snapshot
+        )
         sessions = getattr(self, "sessions", None)
         session_state = sessions.info(conversation_id) if sessions is not None else None
         prompt += await self._recall_block(
@@ -1934,7 +2117,14 @@ class Bot(PersonaRuntime):
             await self._finish_interaction_turn(conversation_id, interaction, count_turn=not turn_counted)
 
     @request_context
-    async def _reply_llm(self, conversation_id: str, event: MessageEvent, text: str) -> None:
+    async def _reply_llm(
+        self,
+        conversation_id: str,
+        event: MessageEvent,
+        text: str,
+        *,
+        batch_lines: tuple[GroupLine, ...] = (),
+    ) -> None:
         if self.is_admin(event.user_id) and re.search(r'角色卡|人物卡|character\s*card|\bcard\b', text, re.I):
             await self._send(event, '当前 DSH 语义角色工具不可用，未执行角色操作。请使用 /card 命令；联网搜索下载需启用 DSH。')
             return
@@ -1967,8 +2157,9 @@ class Bot(PersonaRuntime):
         )
         now = datetime.now(TZ)
         # Read the group buffer before _turn_prompt() drains it.
-        image_urls = self._turn_images(event)
-        turn_text, _ = self._turn_prompt(event, text)
+        image_urls = self._turn_images(event, batch_lines)
+        snapshot = self._turn_snapshot(event, event.text, batch_lines=batch_lines)
+        turn_text, _ = self._turn_prompt(event, event.text, snapshot=snapshot)
         turn_text += await self._recall_block(event, text, before_ts=history_oldest)
         messages = build_messages(
             data=data,

@@ -54,14 +54,25 @@ class TurnSnapshot:
     captured: tuple[GroupLine, ...]
     lines: tuple[GroupLine, ...]
     current: GroupLine | None = None
+    # Earlier messages from the same coalesced turn. They are real targets too,
+    # even though only the last message acts as the OneBot trigger.
+    extra_currents: tuple[GroupLine, ...] = ()
 
     @property
     def targets(self) -> tuple[GroupLine, ...]:
-        lines = (*self.lines, *((self.current,) if self.current else ()))
+        lines = (
+            *self.lines,
+            *self.extra_currents,
+            *((self.current,) if self.current else ()),
+        )
         return tuple(line for line in lines if line.message_id and line.user_id > 0)
 
     def images(self, limit: int) -> list[str]:
-        own = self.current.images if self.current else ()
+        own = tuple(
+            url
+            for line in (*self.extra_currents, *((self.current,) if self.current else ()))
+            for url in line.images
+        )
         return list(dict.fromkeys((*own, *line_images(self.lines, limit))))
 
 
@@ -115,6 +126,18 @@ def format_group_turn(lines: list[GroupLine] | tuple[GroupLine, ...], sender: st
     if not kept:
         return trigger
     return '[群聊里最近的消息]\n' + '\n'.join(map(render_line, kept)) + '\n\n[有人 @ 你]\n' + trigger
+
+
+def format_group_batch(lines: list[GroupLine] | tuple[GroupLine, ...],
+                       current_lines: list[GroupLine] | tuple[GroupLine, ...],
+                       max_chars: int) -> str:
+    """Render a coalesced burst with every addressed message still visible."""
+    trigger = '\n'.join(map(render_line, current_lines))
+    kept = visible_lines(lines, max_chars)
+    if not kept:
+        return '[连续 @ 你的消息]\n' + trigger
+    return ('[群聊里最近的消息]\n' + '\n'.join(map(render_line, kept))
+            + '\n\n[连续 @ 你的消息]\n' + trigger)
 
 
 def format_proactive_turn(lines: list[GroupLine] | tuple[GroupLine, ...], instruction: str,

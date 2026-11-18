@@ -1,0 +1,26 @@
+[Unit]
+Description=Push qqbot readiness to an external heartbeat monitor
+After=network-online.target qqbot-admin.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=qqbot
+Group=qqbot
+Environment=HOME=/var/lib/qqbot
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/qqbot/bot.env
+ExecStart=/opt/qqbot/bot/venv/bin/python /opt/qqbot/bot/heartbeat.py
+TimeoutStartSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=qqbot-heartbeat
