@@ -60,3 +60,7 @@ $M --set-model deepseek/deepseek-chat \
 `--set-model` 仍兼容旧的 `base_url` / `api` / `api_key_env` 参数：如果供应商不存在会一并创建，已存在则更新该供应商的连接信息（影响它下面的所有模型）。也可以直接在 Admin UI 里操作。
 
 `[llm]` 段只剩 `temperature` / `timeout`，用于 `[dsh] enabled = false` 时的回退客户端；DSH SDK 不开放 temperature。
+
+## Token 用量与熔断
+
+Admin UI 的用量页读取 `/var/lib/qqbot/usage.db`，按自然日、会话和用途汇总。`[usage] daily_token_limit = 0` 表示不限制；设为正整数后，普通回复和主动接话在每轮模型调用前检查该会话当天的累计 token。达到上限后模型回复停止，管理员和命令仍可用；普通对话每天只提示一次，主动接话静默跳过。额度按 Asia/Shanghai 零点重置，账本保留天数由 `retention_days` 控制。

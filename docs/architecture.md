@@ -102,6 +102,7 @@ systemd 再叠加一层：`ProtectSystem=strict`、`ReadWritePaths=/var/lib/qqbo
 - 私聊和群聊 @ 进入按会话隔离的 `ReplyQueue`。第一条消息等待 `[bot] coalesce_seconds`（默认 0.4s）收集连发；模型生成期间到达的消息合并到下一轮，一次最多 `coalesce_max_messages` 条 / `coalesce_max_chars` 字符。合并后的每条消息仍保留真实 `message_id`，互动工具可以引用其中任意一条。
 - 直接回复使用共享的 3 个模型槽位。主动接话额外受 `_background` 信号量限制为 1 并发，最多占用一个槽位，因此即使后台接话很忙，仍保留至少两个槽位给 @/私聊。主动接话等待 `[bot] background_queue_timeout`（默认 3s）仍拿不到槽位就跳过；日报和定时任务不丢弃，会继续等待。
 - 命令和剧情选项仍走原有快速路径，不进入消息合并队列。
+- `[usage] daily_token_limit`（默认 0，关闭）按会话统计 Asia/Shanghai 自然日累计 token；达到上限后普通与主动模型回复停止，管理员和命令不受影响。普通对话每天只提示一次，主动接话静默跳过，避免额度耗尽后继续产生模型费用。
 
 ## 自主互动工具与可信目标快照
 

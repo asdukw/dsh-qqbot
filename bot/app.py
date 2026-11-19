@@ -108,6 +108,7 @@ log = get_logger("qqbot")
 _QUOTE_FETCH_TIMEOUT = 3.0
 _MAX_QUOTED_REFS = 3
 _BACKGROUND_LIMIT = 1
+_TOKEN_BUDGET_MESSAGE = "今天先聊到这里吧，额度已经用完啦；需要安排事情可以直接用命令。"
 
 
 @dataclass(frozen=True)
@@ -162,6 +163,7 @@ class Bot(PersonaRuntime):
         self._usage = usage
         self._usage_path = config.usage.database
         self._usage_retention = config.usage.retention_days
+        self._token_budget_notices: dict[str, date] = {}
         self.client.usage_sink = self._record_client_usage
         self.sessions = SessionStore(
             config.paths.database,
@@ -1313,6 +1315,8 @@ class Bot(PersonaRuntime):
         dsh = self.dsh
         if dsh is None or event.group_id is None:
             return
+        if await self._token_budget_guard(conversation_id, event, notify=False):
+            return
         if not await self.ensure_card():
             return
 
@@ -1471,6 +1475,8 @@ class Bot(PersonaRuntime):
         *,
         batch_lines: tuple[GroupLine, ...] = (),
     ) -> DeferredCardSwitch | None:
+        if await self._token_budget_guard(conversation_id, event):
+            return None
         if self.dsh is None:
             if batch_lines:
                 await self._reply_llm(
@@ -1524,6 +1530,45 @@ class Bot(PersonaRuntime):
             return None
         self._usage = store
         return store
+
+    async def _token_budget_guard(
+        self,
+        conversation_id: str,
+        event: MessageEvent,
+        *,
+        notify: bool = True,
+    ) -> bool:
+        """Stop model turns after a conversation reaches its daily allowance."""
+        config = getattr(self, "config", None)
+        if config is None:
+            return False
+        limit = max(0, int(config.usage.daily_token_limit))
+        if not limit or self.is_admin(event.user_id):
+            return False
+        store = self._usage_store()
+        if store is None:
+            return False
+        used = store.daily_total(conversation_id)
+        if used < limit:
+            return False
+        if notify:
+            today = datetime.now(TZ).date()
+            notices = getattr(self, "_token_budget_notices", None)
+            if notices is None:
+                notices = self._token_budget_notices = {}
+            if notices.get(conversation_id) != today:
+                notices[conversation_id] = today
+                log.warning(
+                    "daily token budget reached: conv=%s used=%d limit=%d",
+                    conversation_id, used, limit,
+                )
+                await self._send(event, _TOKEN_BUDGET_MESSAGE)
+        else:
+            log.debug(
+                "proactive skipped at daily token budget: conv=%s used=%d limit=%d",
+                conversation_id, used, limit,
+            )
+        return True
 
     def _record_client_usage(
         self,

@@ -16,6 +16,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+_LOCAL_OFFSET_SECONDS = 8 * 3600
+_DAY_SECONDS = 86400
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage_events (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,6 +53,15 @@ def conversation_label(conversation_id: str) -> str:
     if conversation_id.startswith("task:"):
         return f"任务 {conversation_id[5:]}"
     return conversation_id or "未知会话"
+
+
+def local_day_start(now: float | None = None) -> int:
+    """Start of the current Asia/Shanghai day as a Unix timestamp."""
+    stamp = int(time.time() if now is None else now)
+    return (
+        (stamp + _LOCAL_OFFSET_SECONDS) // _DAY_SECONDS * _DAY_SECONDS
+        - _LOCAL_OFFSET_SECONDS
+    )
 
 
 def _int(value: Any, default: int = 0) -> int:
@@ -271,6 +283,19 @@ class UsageStore:
             except OSError:
                 continue
         return processed
+
+    def daily_total(self, conversation_id: str, *, now: float | None = None) -> int:
+        """Tokens recorded for one conversation since local midnight."""
+        if not conversation_id:
+            return 0
+        since = local_day_start(now)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COALESCE(SUM(total_tokens), 0) FROM usage_events "
+                "WHERE conversation_id = ? AND created_at >= ?",
+                (conversation_id, since),
+            ).fetchone()
+        return int(row[0] or 0)
 
     def summary(self, days: int = 7, conversation_id: str = "") -> dict[str, Any]:
         days = max(1, min(int(days), 90))

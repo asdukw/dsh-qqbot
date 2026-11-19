@@ -4,12 +4,14 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bot"))
 
+from config import TZ  # noqa: E402
 from memory.store import Memory  # noqa: E402
-from usage import UsageStore, conversation_label  # noqa: E402
+from usage import UsageStore, conversation_label, local_day_start  # noqa: E402
 
 
 class UsageStoreTests(unittest.TestCase):
@@ -128,6 +130,44 @@ class UsageStoreTests(unittest.TestCase):
             self.assertEqual(reader.summary(days=7)["totals"]["events"], 1)
         finally:
             reader.close()
+
+    def test_daily_total_uses_local_midnight_and_conversation(self) -> None:
+        now = datetime(2026, 11, 19, 9, 30, tzinfo=TZ).timestamp()
+        midnight = int(datetime(2026, 11, 19, 0, 0, tzinfo=TZ).timestamp())
+        self.assertEqual(local_day_start(now), midnight)
+        self.store.record(
+            source="thin",
+            purpose="chat",
+            conversation_id="group:1",
+            input_tokens=10,
+            output_tokens=5,
+            created_at=midnight,
+        )
+        self.store.record(
+            source="thin",
+            purpose="chat",
+            conversation_id="group:1",
+            input_tokens=100,
+            output_tokens=50,
+            created_at=midnight - 1,
+        )
+        self.store.record(
+            source="thin",
+            purpose="chat",
+            conversation_id="group:2",
+            input_tokens=20,
+            output_tokens=5,
+            created_at=midnight,
+        )
+        self.assertEqual(
+            self.store.daily_total("group:1", now=now),
+            15,
+        )
+        self.assertEqual(
+            self.store.daily_total("group:2", now=now),
+            25,
+        )
+        self.assertEqual(self.store.daily_total("group:3", now=now), 0)
 
     def test_chat_event_log(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

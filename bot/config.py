@@ -245,6 +245,8 @@ class UsageSection:
     database: str = "/var/lib/qqbot/usage.db"
     retention_days: int = 90
     event_retention_days: int = 90
+    # Per-conversation daily allowance; 0 disables the model-call circuit breaker.
+    daily_token_limit: int = 0
 
 
 @dataclass
@@ -497,6 +499,7 @@ def load_config(path: str | Path) -> AppConfig:
         ),
         retention_days=max(0, int(usage_raw.get("retention_days", 90))),
         event_retention_days=max(0, int(usage_raw.get("event_retention_days", 90))),
+        daily_token_limit=max(0, int(usage_raw.get("daily_token_limit", 0))),
     )
 
     models_raw = _section(table, "models")

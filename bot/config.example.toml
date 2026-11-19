@@ -133,6 +133,10 @@ timeout = 120           # 提取请求专用超时（prompt 很长）
 database = "/var/lib/qqbot/usage.db"
 retention_days = 90
 event_retention_days = 90
+# Per-conversation allowance for one Asia/Shanghai calendar day. When reached,
+# normal and proactive model replies stop (administrators and commands still
+# work), and the chat gets one short notice per day. 0 disables the limit.
+daily_token_limit = 0
 
 [admin]
 # Admin UI: authenticated model/approval/sticker/story mutations.
