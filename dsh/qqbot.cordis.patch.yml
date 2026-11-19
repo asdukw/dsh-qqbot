@@ -23,6 +23,10 @@
   disabled: true
 - id: tool-working-directory
   disabled: true
+# QQ chat only needs Exa's search/fetch tools; generic MCP resource browsing
+# would add three model-facing tools without a practical chat use case.
+- id: mcp-resources
+  disabled: true
 
 # ── file tools stay, scoped to the memory workspace ─────────────
 - id: tool-fs
@@ -115,6 +119,15 @@
       name: '/opt/qqbot/dsh/plugins/web-search-keyless.mjs'
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'
+    # Exa's public MCP endpoint provides keyless search/fetch in addition to
+    # DSH's own web tools. DSH registers the tools as
+    # mcp__exa__web_search_exa and mcp__exa__web_fetch_exa.
+    - id: exa-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: exa
+        transport: streamable-http
+        url: 'https://mcp.exa.ai/mcp'
     - id: video-tools
       name: '/opt/qqbot/dsh/plugins/video-tools.mjs'
     # Autonomous interactions use their own current-snapshot lease, not card/video authority.

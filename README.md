@@ -16,7 +16,7 @@
 - **定时任务**：管理员直接说「每天早上8点提醒我起床」即可创建，说「把喝水那个删了/暂停」也能管理（模型输出 `[定时: ...]` / `[定时列表|删除|暂停|恢复]`，adapter 解析 + Pydantic 校验）；任务绑定创建时的群/私聊，可显式选 here/private/group；支持 fixed/generate 两种文案（generate 到点按人设现写）；`/task list|delete|pause|resume|run`；
 - **每日日报**：每天 24:00 给当天活跃的群发一份趣味总结，包括水王榜、首条/末条、热词、复读现场、今日金句和今日宜忌，再加一段按角色卡口吻写的锐评；私聊可在 `[daily]` 里开关；`/daily [YYYY-MM-DD]` 可手动预览/补发；
 - **入群/好友审批**：NapCat 推送的好友请求、群邀请和入群申请会进入管理面板「审批」页；管理员点同意/拒绝后由 bot 通过 OneBot 执行，`approvals.db` 负责去重、状态和失败重试；
-- **联网搜索**：DSH 官方的 `web_search` / `web_fetch` 工具；搜索 provider 用免密钥后端（与 OpenCode 自带 websearch 同类），不需要额外 API key；
+- **联网搜索**：DSH 官方的 `web_search` / `web_fetch` 工具；搜索 provider 用免密钥后端（与 OpenCode 自带 websearch 同类），不需要额外 API key；另接入 Exa 公共 MCP，暴露 `mcp__exa__web_search_exa` / `mcp__exa__web_fetch_exa`；
 - **角色卡**：SillyTavern Character Card V1 / V2 / V3，支持 `.json` 和 `.png`（读取 `ccv3` → `chara` → `iTXt`）；SQLite 角色库，`/card search/install/use` 热切换
 - **DSH session**：每个 QQ 会话一份持久化 JSONL 历史，自动上下文压缩；`session-history` 插件让模型按需读取旧 generation
 - **用户画像**：内置 `user-profile` 插件，SQLite 存储，提供 `profile_read` / `profile_write` / `profile_forget`

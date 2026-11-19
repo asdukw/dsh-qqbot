@@ -54,12 +54,14 @@
 - `session-history`（自定义插件，按需读取旧 session JSONL / chat_events）
 - `web` + `tool-web` + `web-fetch-http`（官方 web seam 与 `web_search` / `web_fetch` 工具）
 - `web-search-keyless`（自定义 provider，注册到官方 `ctx.web`；官方 exa/perplexity/deepseek provider 都要各自的 key，这个走免密钥搜索后端）
+- `exa-mcp`（`@deepseek-ai/dsh-mcp-client`，接入 Exa 公共 MCP，注册 `mcp__exa__web_search_exa` / `mcp__exa__web_fetch_exa`；无需额外 API key）
 
 禁用：
 
 - `terminal-bash` / `terminal-pwsh` / `persistent-bash` / `persistent-pwsh` / `pty`
 - `jobs`
 - `tool-working-directory`
+- `mcp-resources`（关闭通用 MCP 资源浏览，只保留 Exa 的搜索/抓取工具）
 - `session-title`（省一次模型调用）
 - DeepSeek 专属的 `llm-deepseek` / `deepseek-llm-api-extensions` / `plugin-package-inventory-deepseek`
 - `session-log-deepseek` 的上传（`enabled: false`）
